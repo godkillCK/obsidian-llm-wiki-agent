@@ -2,20 +2,23 @@ import { Agent, type AgentEvent, type AgentMessage } from "@earendil-works/pi-ag
 import { WikiVault, type Approve, type VaultPort } from "./vault";
 import { wikiTools } from "./tools";
 import { compatibleStream, modelFor, type ProviderConfig, type Transport, validateConfig } from "./provider";
-import { promptFor, WORKFLOWS, type Workflow } from "./wiki-policy";
+import { promptFor } from "./wiki-policy";
+import {type Skill,type SkillCatalog,type SkillStore} from "./skills";
+import {skillTools} from "./skill-tools";
 
 export function visibleText(m:AgentMessage):string {
   if(m.role==="system")return "";
   if(typeof m.content==="string")return m.content;
   return m.content.filter(x=>x.type==="text").map(x=>x.text).join("\n");
 }
-export function createWikiAgent(opts:{vault:VaultPort;approve:Approve;mode:Workflow;config:ProviderConfig;transport:Transport;schema:string;onEvent:(e:AgentEvent)=>void;maxSteps:number;}){
+export function createWikiAgent(opts:{vault:VaultPort;approve:Approve;skill?:Skill;catalog:SkillCatalog;skillStore?:SkillStore;config:ProviderConfig;transport:Transport;schema:string;onEvent:(e:AgentEvent)=>void;maxSteps:number;}){
   validateConfig(opts.config);
-  const writable=WORKFLOWS[opts.mode].write;
+  // The host, not the model or a tool result, decides write capability.
+  const writable=opts.skill?.writable===true && opts.skill.name!=="wiki-query" && opts.skill.name!=="wiki-lint";
   const wiki=new WikiVault(opts.vault,opts.approve,writable);
   let steps=0;
   const agent=new Agent({
-    initialState:{systemPrompt:promptFor(opts.mode,opts.schema),model:modelFor(opts.config),tools:wikiTools(wiki,writable),thinkingLevel:"off"},
+    initialState:{systemPrompt:promptFor(opts.skill,opts.catalog,opts.schema),model:modelFor(opts.config),tools:[...wikiTools(wiki,writable),...skillTools(opts.catalog,opts.skill,opts.skillStore)],thinkingLevel:"off"},
     streamFn:compatibleStream(opts.config,opts.transport),
     getApiKey:()=>opts.config.apiKey,
     toolExecution:"sequential",

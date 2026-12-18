@@ -6,10 +6,12 @@ const config = {
   entryPoints: ["src/main.ts"], bundle: true, platform: "browser",
   format: "cjs", target: "es2022", outfile: "main.js",
   external: ["obsidian"], minify: true, legalComments: "inline", metafile: true,
-  banner: {js:"/* Bundled third-party licenses:\n"+["pi-LICENSE","typebox-LICENSE","pi-schema-typebox-LICENSE"].map(n=>readFileSync("notices/"+n,"utf8")).join("\n\n").replaceAll("*/","* /")+"\n*/"},
+  banner: {js:"/* Bundled third-party licenses:\n"+["pi-LICENSE","typebox-LICENSE","pi-schema-typebox-LICENSE","yaml-LICENSE"].map(n=>readFileSync("notices/"+n,"utf8")).join("\n\n").replaceAll("*/","* /")+"\n*/"},
   plugins: [{
     name: "pi-browser",
     setup(b) {
+      b.onResolve({filter:/\.md\?raw$/},a=>({path:resolve(a.resolveDir,a.path.slice(0,-4)),namespace:"skill-markdown"}));
+      b.onLoad({filter:/.*/,namespace:"skill-markdown"},a=>({contents:readFileSync(a.path,"utf8"),loader:"text",watchFiles:[a.path]}));
       b.onResolve({ filter: /^@earendil-works\/pi-ai$/ }, () => ({path:resolve("src/pi-browser.ts")}));
       b.onResolve({filter: /.*/}, a => {
         if (a.path.startsWith("node:") || builtinModules.includes(a.path)) {

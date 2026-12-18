@@ -3,8 +3,9 @@ import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
 import { createWikiAgent,visibleText } from "./agent";
 import type WikiPlugin from "./main";
 import type { Change } from "./vault";
-import { WORKFLOWS,type Workflow } from "./wiki-policy";
+import {discoverSkills,type SkillCatalog,type Skill} from "./skills";
 export const VIEW_TYPE="llm-wiki-agent-view";
+const AUTO_MODE="@auto";
 
 class ApprovalModal extends Modal {
   private settled=false;
@@ -27,7 +28,12 @@ class ApprovalModal extends Modal {
 }
 export class WikiView extends ItemView {
   private agent?:Agent;
-  private mode:Workflow="query";
+  private mode="wiki-query";
+  private catalog:SkillCatalog={skills:[],warnings:[]};
+  private refreshing=false;
+  private cancelRequested=false;
+  private refresh!:HTMLButtonElement;
+  private skillInfo!:HTMLDivElement;
   private transcript!:HTMLDivElement;
   private input!:HTMLTextAreaElement;
   private send!:HTMLButtonElement;
@@ -47,12 +53,13 @@ export class WikiView extends ItemView {
     const root=this.contentEl;root.empty();root.addClass("lwa-root");
     const head=root.createDiv({cls:"lwa-head"});
     head.createEl("h3",{text:"LLM Wiki"});
-    this.reset=head.createEl("button",{text:"新会话"});this.reset.onclick=()=>this.clear();
+    this.reset=head.createEl("button",{text:"新会话"});this.reset.onclick=()=>void this.refreshSkills();
     const toolbar=root.createDiv({cls:"lwa-toolbar"});
-    this.modeSelect=toolbar.createEl("select",{attr:{"aria-label":"Wiki 工作流"}});
-    for(const [key,flow] of Object.entries(WORKFLOWS))this.modeSelect.createEl("option",{text:flow.label,value:key});
-    this.modeSelect.value=this.mode;
-    this.modeSelect.onchange=()=>{this.mode=this.modeSelect.value as Workflow;this.clear()};
+    this.modeSelect=toolbar.createEl("select",{attr:{"aria-label":"Wiki Skill"}});
+    this.modeSelect.onchange=()=>{this.mode=this.modeSelect.value;this.clear()};
+    this.refresh=toolbar.createEl("button",{text:"刷新 Skills",attr:{title:"重新读取 Vault Skills 并开始新会话"}});
+    this.refresh.onclick=()=>void this.refreshSkills();
+    this.skillInfo=root.createDiv({cls:"lwa-skill-info"});
     this.status=root.createDiv({cls:"lwa-status",text:"就绪 · 当前模式只读"});
     this.transcript=root.createDiv({cls:"lwa-transcript",attr:{role:"log","aria-live":"polite"}});
     this.emptyState();
@@ -64,10 +71,51 @@ export class WikiView extends ItemView {
     this.stop=actions.createEl("button",{text:"停止"});this.stop.disabled=true;this.stop.onclick=()=>this.cancel();
     this.send=actions.createEl("button",{text:"发送",cls:"mod-cta"});this.send.onclick=()=>void this.submit();
     this.input.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();void this.submit()}});
+    await this.refreshSkills();
   }
-  private emptyState(){this.transcript.createDiv({cls:"lwa-empty",text:"选择工作流后提出任务。Ingest / Synthesize 的每次写入都需要你的审核。"});}
-  private clear(){if(this.running)return;this.agent=undefined;this.transcript.empty();this.emptyState();this.status.setText(WORKFLOWS[this.mode].write?"就绪 · 写入需批准":"就绪 · 只读");}
-  cancel(){this.agent?.abort();if(this.running&&!this.disposed)this.status.setText("正在停止…")}
+  private emptyState(){this.transcript.createDiv({cls:"lwa-empty",text:"选择 .agents/skills 中的工作流，或使用自动选择（只读）。每次 Wiki 写入都需要审核。"});}
+  private selected():Skill|undefined{return this.mode===AUTO_MODE?undefined:this.catalog.skills.find(s=>s.name===this.mode)}
+  private renderSkills(){
+    this.modeSelect.empty();
+    this.modeSelect.createEl("option",{text:"自动选择 · 只读",value:AUTO_MODE});
+    for(const s of this.catalog.skills)this.modeSelect.createEl("option",{text:s.name+" · "+(s.writable?"可审核写入":"只读")+(s.source==="builtin"?" · 内置":""),value:s.name});
+    if(this.mode!==AUTO_MODE&&!this.selected())this.mode=AUTO_MODE;
+    this.modeSelect.value=this.mode;
+    this.renderSkillInfo();
+  }
+  private renderSkillInfo(){
+    const selected=this.selected();
+    this.skillInfo.empty();
+    this.skillInfo.createDiv({text:selected?selected.description:"自动模式只提供 Skill 元数据，模型按需加载正文，不开放写工具。"});
+    if(selected)this.skillInfo.createDiv({cls:"lwa-skill-path",text:selected.source==="builtin"?"内置回退 · 可在设置中安装为文件":selected.path});
+    if(this.catalog.warnings.length){
+      const warning=this.skillInfo.createEl("details",{cls:"lwa-skill-warning"});
+      warning.createEl("summary",{text:"有 "+this.catalog.warnings.length+" 条 Skills 读取提示"});
+      for(const w of this.catalog.warnings)warning.createDiv({text:w});
+    }
+  }
+  private clear(){
+    if(this.running)return;
+    this.agent=undefined;this.transcript.empty();this.emptyState();this.renderSkillInfo();
+    this.status.setText(this.selected()?.writable?"就绪 · 写入需批准":"就绪 · 只读");
+  }
+  private async refreshSkills(){
+    if(this.running||this.refreshing)return;
+    const previous=this.selected();
+    this.refreshing=true;this.send.disabled=true;this.modeSelect.disabled=true;this.refresh.disabled=true;this.reset.disabled=true;
+    this.status.setText("正在重新读取 Skills…");
+    try{
+      const next=await discoverSkills(this.plugin.skillStore);
+      if(this.disposed)return;
+      if(previous&&!previous.writable&&next.skills.find(s=>s.name===previous.name)?.writable)this.mode=AUTO_MODE;
+      this.catalog=next;this.renderSkills();this.clear();
+    }catch(e){if(!this.disposed){this.status.setText("Skills 读取失败");new Notice(e instanceof Error?e.message:"Skills 读取失败")}}
+    finally{
+      this.refreshing=false;
+      if(!this.disposed){this.send.disabled=false;this.modeSelect.disabled=false;this.refresh.disabled=false;this.reset.disabled=false;}
+    }
+  }
+  cancel(){this.cancelRequested=true;this.agent?.abort();if(this.running&&!this.disposed)this.status.setText("正在停止…")}
   async onClose(){this.disposed=true;this.cancel();}
   private message(role:string,body:string,markdown=false){
     if(this.disposed)return;
@@ -91,7 +139,7 @@ export class WikiView extends ItemView {
   private event(e:AgentEvent){
     if(this.disposed)return;
     switch(e.type){
-      case "tool_execution_start":this.status.setText("执行 "+e.toolName+"…");this.message("tool",e.toolName+" · "+(e.args?.path??e.args?.query??""));break;
+      case "tool_execution_start":this.status.setText("执行 "+e.toolName+"…");this.message("tool",e.toolName+" · "+(e.args?.path??e.args?.query??e.args?.name??""));break;
       case "tool_execution_end":this.message("tool",e.toolName+(e.isError?" · 失败或未获批准":" · 完成"));break;
       case "message_end":
         if(e.message.role==="assistant"){
@@ -103,13 +151,23 @@ export class WikiView extends ItemView {
     }
   }
   private async submit(){
-    const prompt=this.input.value.trim();if(!prompt||this.running)return;
-    this.running=true;this.send.disabled=true;this.stop.disabled=false;this.modeSelect.disabled=true;this.reset.disabled=true;this.status.setText("准备模型请求…");
+    const prompt=this.input.value.trim();if(!prompt||this.running||this.refreshing)return;
+    this.running=true;this.cancelRequested=false;this.send.disabled=true;this.stop.disabled=false;this.modeSelect.disabled=true;this.reset.disabled=true;this.refresh.disabled=true;this.status.setText("准备模型请求…");
     try{
       if(!this.agent){
+        const previous=this.selected();
+        this.catalog=await discoverSkills(this.plugin.skillStore);
+        const latest=this.selected();
+        if(this.disposed||this.cancelRequested){if(!this.disposed)this.status.setText("已停止");return;}
+        // Do not silently turn a read-only selection into a writable one after an iCloud update.
+        if(this.mode!==AUTO_MODE&&(!latest||(!previous?.writable&&latest.writable))){
+          this.mode=AUTO_MODE;this.renderSkills();
+          throw new Error("Skill 已删除或权限变更，请重新选择后发送");
+        }
+        this.renderSkills();
         const schema=this.plugin.vaultPort.exists("AGENTS.md")?await this.plugin.vaultPort.read("AGENTS.md"):"";
-        if(this.disposed)return;
-        this.agent=createWikiAgent({vault:this.plugin.vaultPort,mode:this.mode,config:this.plugin.config(),transport:this.plugin.transport,schema,maxSteps:this.plugin.settings.maxSteps,
+        if(this.disposed||this.cancelRequested){if(!this.disposed)this.status.setText("已停止");return;}
+        this.agent=createWikiAgent({vault:this.plugin.vaultPort,skill:latest,catalog:this.catalog,skillStore:this.plugin.skillStore,config:this.plugin.config(),transport:this.plugin.transport,schema,maxSteps:this.plugin.settings.maxSteps,
           approve:(change,signal)=>new Promise(resolve=>{if(this.disposed||signal?.aborted)resolve(false);else new ApprovalModal(this.app,change,resolve,signal).open()}),
           onEvent:e=>this.event(e)});
       }
@@ -117,6 +175,6 @@ export class WikiView extends ItemView {
       await this.agent.prompt(prompt);
       if(!this.disposed)this.status.setText(this.agent.state.errorMessage?"任务异常结束":"任务结束 · 请审核输出与实际修改");
     }catch(e){this.message("tool",e instanceof Error?e.message:"任务执行失败");if(!this.disposed)this.status.setText("任务失败");}
-    finally{this.running=false;if(!this.disposed){this.send.disabled=false;this.stop.disabled=true;this.modeSelect.disabled=false;this.reset.disabled=false;}}
+    finally{this.running=false;if(!this.disposed){this.send.disabled=false;this.stop.disabled=true;this.modeSelect.disabled=false;this.reset.disabled=false;this.refresh.disabled=false;}}
   }
 }

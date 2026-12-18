@@ -2,7 +2,7 @@
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.1.0 MVP。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.2.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -21,8 +21,8 @@ npm run package
 在桌面用 iCloud Drive 的同一 Vault 安装后，等待同步到 iPhone，然后在 Obsidian 设置 → 第三方插件中开启 LLM Wiki Agent。注意确认 Vault 的隐藏配置目录确实同步；未同步时需手动导入插件文件。无需保持 Mac 在线。插件还未上架社区市场。
 
 1. 设置 → LLM Wiki Agent：填入 Base URL（以 /v1 结尾或等效路径）、API Key、支持工具调用的模型 ID 和对应上下文窗口。
-2. 点击「初始化」；仅创建缺失目录与文件，不覆盖既有资料。
-3. 打开侧栏「LLM Wiki Agent」，选择工作流，开始任务。
+2. 点击「初始化」；只创建缺失的目录、Wiki 文档与 .agents/skills 内置工作流，不覆盖已有文件。
+3. 打开侧栏「LLM Wiki Agent」，选择 Skill（或自动选择/只读），开始任务。
 
 API 使用 OpenAI **Chat Completions** 兼容协议、非流式 HTTP，通过 Obsidian requestUrl 直连。适合支持标准 function calling 的 API / 网关。Base URL 例如 `https://api.openai.com/v1`；不要附加 `/chat/completions`。API Key 存在 Obsidian SecretStorage，不保存在插件 data.json。非 HTTPS 端点只允许本机环回地址。API Key 不会提交至仓库；所读资料会发送至已配置的模型服务。
 
@@ -31,6 +31,12 @@ API 使用 OpenAI **Chat Completions** 兼容协议、非流式 HTTP，通过 Ob
 ```text
 Vault/
 ├── AGENTS.md           # 人维护的 Schema
+├── CLAUDE.md           # 可选的 AGENTS.md 桥接文件
+├── .agents/skills/     # 唯一 Skill 源：Codex 与移动端共享
+│   ├── wiki-query/SKILL.md
+│   ├── wiki-ingest/SKILL.md
+│   ├── wiki-synthesize/SKILL.md
+│   └── wiki-lint/SKILL.md
 ├── raw/                # 原始证据，只读
 │   ├── articles/
 │   ├── documents/
@@ -57,7 +63,81 @@ Vault/
 | Synthesize | 综合已有知识，沉淀多 Agent 编排架构设计 | 每次写入审批 |
 | Lint | 检查断链、孤立、缺失来源和语义冲突，提供修复计划 | 只读 |
 
-每次模式切换开启新会话；当前会话仅保存在内存，不跨重启恢复。可以引用当前笔记；笔记引用点击后在 Obsidian 打开。单次任务默认最多 24 个工具调用；达到上限停止，不保证继续生成最终总结。每次编辑在审核弹窗中显示前后全文，并通过 Vault.process 比对审核时的完整内容；审核期间文件被修改则拒绝。不会调用删除、移动、Shell 或开放式网络工具。不同设备并发修改同一文件仍可能产生 iCloud 冲突，建议避免并发编辑，定期独立备份。
+每次切换 Skill、刷新 Skills 或点击「新会话」都开启新会话；当前会话仅保存在内存，不跨重启恢复。可以引用当前笔记；笔记引用点击后在 Obsidian 打开。单次任务默认最多 24 个工具调用；达到上限停止，不保证继续生成最终总结。每次编辑在审核弹窗中显示前后全文，并通过 Vault.process 比对审核时的完整内容；审核期间文件被修改则拒绝。不会调用删除、移动、Shell 或开放式网络工具。不同设备并发修改同一文件仍可能产生 iCloud 冲突，建议避免并发编辑，定期独立备份。
+
+## Skills：同一份文件，移动端和 Coding Agent 共用
+
+采用标准 Agent Skills 格式，**唯一源目录为 Vault 根目录的 `.agents/skills/`（复数）**。这是 Codex 官方项目级目录，不使用 `.agent/` 或 `.codex/skills/`，也不维护多份副本。
+
+### 从 v0.1.0 升级
+
+替换插件目录中的 main.js、manifest.json 与 styles.css，再重新启用插件。到设置点击「安装 Skills」，只补齐缺失的四个 Skill；若需要生成 CLAUDE.md，可点击「初始化」。现有 AGENTS.md、CLAUDE.md、raw、wiki 和已编辑过的 SKILL.md 保留不变。
+
+### Obsidian 移动端
+
+- 通过 Vault adapter 读取普通 Vault 索引看不到的隐藏目录；只扫描 `.agents/skills/<name>/SKILL.md`。
+- 在下拉列表显式选中 Skill，加载其正文；没有安装的内置 Skill 可在内存中回退，安装后优先使用 Vault 文件。
+- 「自动选择」仅提供名称和描述（渐进披露），模型调用 `load_skill` 按需读取正文，始终只读。需要摄入或综合写入时，显式选择相应可写 Skill。
+- 选择「刷新 Skills」重新读取 Markdown 文件并开始新会话；在已有会话中保留原来载入的 Skill，防止中途改变权限。
+- 支持从已加载/选择的 Skill 按需读取 `references/**/*.md`。只读文本，不执行 scripts、shell、hooks、MCP、插件安装或其他 Agent 的专有扩展。
+- 无效 YAML、目录名不匹配、超长 Skill 会在 UI 显示提示并跳过。最多扫描 100 个额外 Skill 以及四个内置名称。
+
+自定义 Skill 示例（保存为 `.agents/skills/wiki-review/SKILL.md`）：
+
+```markdown
+---
+name: wiki-review
+description: 检查我最近沉淀的知识及其来源，输出审核意见。
+metadata:
+  wiki-access: read
+---
+
+# Wiki Review
+
+1. 阅读 AGENTS.md 和 wiki/index.md。
+2. 检查近期更新的知识及证据链接。
+3. 生成带笔记路径的审核意见，不修改文件。
+```
+
+`name` 必须与目录名一致（小写字母、数字、连字符，最长 64 字符），`description` 必填。自定义 Skill 默认为只读；只有配置 `metadata.wiki-access: write` 且在插件 UI **显式选择**该 Skill 时才开放 wiki/ 写工具。wiki-query / wiki-lint 永远只读。原始资料、规则文件和 Skill 文件不能通过 Agent Vault 工具修改。该 metadata 是本插件扩展，并不是 Codex / Claude Code 权限配置。
+
+### Mac：Codex
+
+在 iCloud 同步后的 Vault 根目录打开终端，直接运行：
+
+```sh
+codex
+```
+
+输入 `$wiki-ingest` 或 `$wiki-query`，也可以自然语言指定 Skill。Codex 会发现项目级 `.agents/skills`；如未出现，确保 iCloud 已同步并重新启动会话。不要将 Vault 的原始资料擅自上传到 Git 仓库。
+
+### Mac：Claude Code
+
+初始化只创建缺失的 CLAUDE.md（包含 `@AGENTS.md` 和共享目录说明）。Claude Code 原生项目 Skill 目录仍是 `.claude/skills/`。如果希望直接使用 `/wiki-ingest` 等命令，在 Vault 根目录执行一次下面命令，为每个共享 Skill 建立相对链接；不要复制正文，不会覆盖已有文件或链接：
+
+```sh
+mkdir -p .claude/skills
+for skill in .agents/skills/*; do
+  [ -f "$skill/SKILL.md" ] || continue
+  name="${skill##*/}"
+  target=".claude/skills/$name"
+  if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+    ln -s "../../.agents/skills/$name" "$target"
+  else
+    printf '保留已有路径：%s\n' "$target"
+  fi
+done
+claude
+```
+
+新增 Skill 时可以重复执行命令。链接仅是 Mac 端可选兼容层；插件不创建也不读取 .claude/skills，不依赖链接在 iCloud 上同步。也可以不建立链接，直接告诉 Claude Code 读取 `.agents/skills/wiki-ingest/SKILL.md`。若 CLAUDE.md 已存在，请手动合并 AGENTS.md 引用与共享目录说明。
+
+桌面 Codex / Claude Code 的实际文件读写取决于各自沙箱、工具和审批规则，Obsidian 插件的硬编码权限不会传递到其他客户端。
+
+### 官方规范
+
+- [Codex Skills](https://developers.openai.com/codex/skills)
+- [Claude Code Skills](https://code.claude.com/docs/en/skills)
 
 ## 实现架构
 
@@ -72,7 +152,11 @@ flowchart TD
     G --> V[Vault API / iCloud Drive]
 ```
 
-- `src/wiki-policy.ts`: 三层结构、初始化模板、工作流及 system prompt。
+- `src/wiki-policy.ts`: 三层结构、初始化模板、全局 system prompt。
+- `templates/vault/.agents/skills/`: 四个可移植的 Skill Markdown 源文件。
+- `src/skills.ts`: YAML 元数据、发现、安全路径、安装、引用。
+- `src/skill-tools.ts`: 渐进披露、按需加载 Skill 与引用。
+- `src/obsidian-skills.ts`: 隐藏目录的受限 Vault adapter。
 - `src/agent.ts`: Pi Core Agent、真实 tool loop、步数限制、事件处理、取消。
 - `src/provider.ts`: 自定义 OpenAI Chat Completions transport，保留 Pi transcript / tool-result 语义。
 - `src/vault.ts`: 纯领域文件端口、白名单、审批、CAS 精确编辑和确定性 lint。
@@ -86,6 +170,8 @@ flowchart TD
 
 | 工具 | 功能 |
 |---|---|
+| load_skill | 自动模式读取选中 Skill 的 Markdown 指令 |
+| read_skill_reference | 读取已选中/加载的 Skill 的 references Markdown |
 | list_notes | 分页列出 raw/wiki Markdown |
 | read_note | 按路径及行范围读取 |
 | search_notes | 有界文本/路径搜索 |
@@ -96,12 +182,12 @@ flowchart TD
 
 ## 已知限制
 
-- 无真机测试、真实 API 联调，未上架 Obsidian 社区插件；初次使用前请在测试 Vault 验证。
+- 无真机测试、真实 API 联调，未上架 Obsidian 社区插件；初次使用前请在测试 Vault 验证。iCloud 隐藏目录同步、Mac CLI 原生 Skill 发现与链接尚未真机验证。
 - MVP 仅支持 Markdown，PDF、Word、图片原文须先转为 Markdown。搜索/检查有 500 文件、内容及返回条数限制；未覆盖全库时不得将结果视为完整。Lint 仅启发式判断缺失属性和链接，不自动认定语义冲突。
-- 暂不支持 Anthropic Messages 原生协议、OpenAI Responses、SSE/token streaming、OAuth、外部 Skills 自动加载、跨设备会话持久化、后台持续执行、多 Agent。模型须兼容标准非流式 Chat Completions function calling。
+- 暂不支持 Anthropic Messages 原生协议、OpenAI Responses、SSE/token streaming、OAuth、跨设备会话持久化、后台持续执行、多 Agent。模型须兼容标准非流式 Chat Completions function calling。
 - 停止会迅速放弃当前模型结果、拒绝等待审批的写入、停止后续操作；Obsidian requestUrl 本身没有 AbortSignal，已经发出的 HTTP 请求可能仍会执行。已经完成的写入不会回滚。
 - 不记录 token 价格；使用受限上下文字符预算，具体模型实际 token 消耗以 API 为准。
-- 所有写入逐文件审核；多文件任务可能部分完成，需要用户复查实际更新和索引。每次更改模型设置后点击新会话使新配置生效。
+- 所有写入逐文件审核；多文件任务可能部分完成，需要用户复查实际更新和索引。每次更改模型设置或 Skill 后点击新会话使新配置生效。
 
 ## 参考
 

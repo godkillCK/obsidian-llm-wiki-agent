@@ -1,5 +1,7 @@
 import { Plugin, Notice, requestUrl } from "obsidian";
 import { ObsidianVault } from "./obsidian-vault";
+import {ObsidianSkills} from "./obsidian-skills";
+import {installBuiltinSkills} from "./skills";
 import { initialize } from "./vault";
 import { DEFAULT_SETTINGS, SECRET_ID, WikiSettingsTab, type WikiSettings } from "./settings";
 import { WikiView, VIEW_TYPE } from "./view";
@@ -8,13 +10,16 @@ import type { Transport } from "./provider";
 export default class WikiPlugin extends Plugin {
   settings:WikiSettings={...DEFAULT_SETTINGS};
   vaultPort!:ObsidianVault;
+  skillStore!:ObsidianSkills;
   async onload(){
     this.settings={...DEFAULT_SETTINGS,...await this.loadData()};
     this.vaultPort=new ObsidianVault(this.app);
+    this.skillStore=new ObsidianSkills(this.app);
     this.registerView(VIEW_TYPE,leaf=>new WikiView(leaf,this));
     this.addRibbonIcon("book-open","LLM Wiki Agent",()=>void this.openWiki());
     this.addCommand({id:"open-wiki-agent",name:"打开 LLM Wiki Agent",callback:()=>void this.openWiki()});
     this.addCommand({id:"initialize-wiki",name:"初始化 LLM Wiki",callback:()=>void this.initializeWiki()});
+    this.addCommand({id:"install-wiki-skills",name:"安装缺失的 Wiki Skills",callback:()=>void this.installSkills()});
     this.addSettingTab(new WikiSettingsTab(this.app,this));
   }
   async saveSettings(){await this.saveData(this.settings)}
@@ -27,7 +32,11 @@ export default class WikiPlugin extends Plugin {
     try {return response.json;}catch{throw new Error("模型 API 响应不是 JSON")}
   };
   async initializeWiki(){
-    try{const files=await initialize(this.vaultPort);new Notice("Wiki 初始化完成，新增 "+files.length+" 个文件");}catch(e){new Notice("初始化失败："+(e instanceof Error?e.message:String(e)))}
+    try{const files=await initialize(this.vaultPort);const skills=await installBuiltinSkills(this.skillStore);new Notice("Wiki 初始化完成，新增 "+files.length+" 个文档、"+skills.length+" 个 Skills");}catch(e){new Notice("初始化失败："+(e instanceof Error?e.message:String(e)))}
+  }
+  async installSkills(){
+    try{const files=await installBuiltinSkills(this.skillStore);new Notice("已安装 "+files.length+" 个缺失 Skills，现有文件未修改");}
+    catch(e){new Notice("Skills 安装失败："+(e instanceof Error?e.message:String(e)))}
   }
   async openWiki(){
     let leaf=this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
