@@ -2,7 +2,7 @@
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.2.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.2.1。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -22,9 +22,28 @@ npm run package
 
 1. 设置 → LLM Wiki Agent：填入 Base URL（以 /v1 结尾或等效路径）、API Key、支持工具调用的模型 ID 和对应上下文窗口。
 2. 点击「初始化」；只创建缺失的目录、Wiki 文档与 .agents/skills 内置工作流，不覆盖已有文件。
-3. 打开侧栏「LLM Wiki Agent」，选择 Skill（或自动选择/只读），开始任务。
+3. 打开「LLM Wiki Agent」聊天标签，选择 Skill（或自动选择/只读），开始任务。
 
 API 使用 OpenAI **Chat Completions** 兼容协议、非流式 HTTP，通过 Obsidian requestUrl 直连。适合支持标准 function calling 的 API / 网关。Base URL 例如 `https://api.openai.com/v1`；不要附加 `/chat/completions`。API Key 存在 Obsidian SecretStorage，不保存在插件 data.json。非 HTTPS 端点只允许本机环回地址。API Key 不会提交至仓库；所读资料会发送至已配置的模型服务。
+
+## 聊天入口和移动端编辑（v0.2.1）
+
+### PC / Mac
+
+启用插件后，打开聊天有四种方式：
+
+- 左侧 Ribbon 的书本图标「打开 LLM Wiki Agent」。
+- 底部状态栏的「LLM Wiki」。
+- 命令面板（Windows/Linux: Ctrl+P，macOS: Cmd+P），搜索 LLM Wiki Agent。
+- 设置 → LLM Wiki Agent →「打开 LLM Wiki」，关闭设置后查看聊天。
+
+首次打开会创建主工作区标签，不覆盖已有笔记；已有聊天则直接聚焦，保留当前会话。如果桌面上完全看不到插件设置或命令，确认桌面 Obsidian 版本至少为 1.11.4、打开的是同一个 Vault，且 `.obsidian/plugins/llm-wiki-agent/` 中有三个插件文件并已在第三方插件中启用。iCloud 同步文件并不保证每个设备的插件启用状态相同。
+
+### iOS / Android
+
+点击聊天底部输入框进入全屏消息编辑器。编辑器监听 VisualViewport 的 resize/scroll（不支持时使用窗口尺寸），键盘弹出后按实际可见高度重新布局。上方的「完成」及「发送」按钮不占用键盘下方空间；完成、系统返回或关闭都会保留草稿，只有点击发送才提交。桌面端仍保留普通行内输入。新打开的聊天位于主工作区标签。
+
+全屏编辑、键盘导致的视口高度及偏移变化、桌面入口注册和会话复用已通过模拟 DOM / Workspace 自动化测试。实际 iOS、Android 和 Electron 客户端需要进一步真机验证。
 
 ## Wiki 结构
 
@@ -163,8 +182,11 @@ flowchart TD
 - `src/obsidian-vault.ts`: Vault API 适配器。
 - `src/tools.ts`: TypeBox 工具 Schema，读写权限因模式变化。
 - `src/view.ts`: 聊天 UI、执行状态、确认弹窗。
+- `src/composer-modal.ts` / `src/viewport.ts`: 移动端全屏消息编辑与可视视口适配。
+- `src/entry.ts`: 主工作区聊天入口及已有会话复用。
 - `src/pi-browser.ts`: 仅在 esbuild 时暴露 Pi AI 的真实浏览器安全模块，剔除 Node SDK / CLI / catalog；不是重写 Pi loop。
 - `tests/wiki.test.ts`: 无 Obsidian 环境的单元和真实 Pi Agent 集成测试。
+- `tests/ui.test.ts`: 模拟 Obsidian DOM 和 Workspace 的全屏编辑、入口与视口回归测试。
 
 ## 工具
 

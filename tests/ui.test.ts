@@ -1,0 +1,234 @@
+// @vitest-environment happy-dom
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
+import type {App,PluginManifest,Workspace,WorkspaceLeaf} from "obsidian";
+
+vi.mock("obsidian",()=>{
+  class Modal {
+    containerEl=document.createElement("div");
+    modalEl=document.createElement("div");
+    titleEl=document.createElement("div");
+    contentEl=document.createElement("div");
+    constructor(public app:App){
+      this.containerEl.className="modal-container";
+      this.modalEl.className="modal";
+      this.titleEl.className="modal-title";
+      this.containerEl.append(this.modalEl);this.modalEl.append(this.titleEl,this.contentEl);
+    }
+    open(){document.body.append(this.containerEl);(this as any).onOpen();}
+    close(){this.containerEl.remove();(this as any).onClose();}
+  }
+  class Plugin{
+    commands:any[]=[];
+    settingTab:any;
+    constructor(public app:App){}
+    async loadData(){return null;}
+    registerView(){}
+    addRibbonIcon(_icon:string,name:string,click:()=>void){const b=document.createElement("button");b.title=name;b.onclick=click;document.body.append(b);return b;}
+    addStatusBarItem(){const el=document.createElement("div");document.body.append(el);return el;}
+    addCommand(cmd:any){this.commands.push(cmd);}
+    addSettingTab(tab:any){this.settingTab=tab;}
+  }
+  class ItemView{
+    contentEl=document.createElement("div");
+    app:App;
+    constructor(leaf:any){this.app=leaf.app;document.body.append(this.contentEl)}
+  }
+  class PluginSettingTab{
+    containerEl=document.createElement("div");constructor(public app:App,_plugin:Plugin){}
+  }
+  class Setting{
+    constructor(private el:HTMLElement){}
+    setName(){return this;} setDesc(){return this;}
+    addText(){return this;}
+    addButton(fn:any){
+      const button=document.createElement("button");this.el.append(button);
+      const control={setButtonText:(text:string)=>{button.textContent=text;return control;},setCta:()=>control,onClick:(cb:()=>void)=>{button.onclick=cb;return control}};
+      fn(control);return this;
+    }
+  }
+  return {Modal,Plugin,ItemView,PluginSettingTab,Setting,Notice:class{},TFile:class{},TFolder:class{},
+    Platform:{isMobile:false,isMobileApp:false},setIcon:vi.fn(),requestUrl:vi.fn()};
+});
+
+import {Platform} from "obsidian";
+import {ComposerModal} from "../src/composer-modal";
+import {visibleViewport,bindVisibleViewport,type ViewportSource} from "../src/viewport";
+import {revealWikiView} from "../src/entry";
+import WikiPlugin from "../src/main";
+import {WikiView,VIEW_TYPE} from "../src/view";
+
+// Obsidian's typed DOM helpers are supplied by the host application.
+function installDomHelpers(){
+  const p=HTMLElement.prototype as any;
+  p.addClass=function(...names:string[]){this.classList.add(...names)};
+  p.setText=function(text:string){this.textContent=text};
+  p.empty=function(){this.replaceChildren()};
+  p.createEl=function(tag:string,options:any={}){
+    const el=this.ownerDocument.createElement(tag) as HTMLElement;
+    if(options.cls)el.className=options.cls;
+    if(options.text!==undefined)el.textContent=options.text;
+    if(options.value!==undefined)(el as HTMLInputElement).value=options.value;
+    for(const [key,val] of Object.entries(options.attr??{}))el.setAttribute(key,String(val));
+    this.append(el);return el;
+  };
+  p.createDiv=function(options:any={}){return this.createEl("div",options)};
+  p.createSpan=function(options:any={}){return this.createEl("span",options)};
+}
+const fakeViewport=()=>Object.assign(new EventTarget(),{width:390,height:844,offsetLeft:0,offsetTop:0});
+const getButton=(el:ParentNode,text:string)=>[...el.querySelectorAll("button")].find(b=>b.textContent===text)!;
+beforeEach(()=>{installDomHelpers();document.body.replaceChildren();Platform.isMobile=false;Platform.isMobileApp=false;});
+afterEach(()=>{vi.restoreAllMocks();document.body.replaceChildren();});
+
+describe("Keyboard-aware visual viewport",()=>{
+  it("tracks keyboard resizing and offset then cleans up after close",()=>{
+    const viewport=fakeViewport();
+    const source=Object.assign(new EventTarget(),{innerWidth:390,innerHeight:844,visualViewport:viewport});
+    const el=document.createElement("div");
+    const unbind=bindVisibleViewport(el,source);
+    expect(el.style.getPropertyValue("--lwa-vv-height")).toBe("844px");
+    viewport.height=480;viewport.offsetTop=24;viewport.dispatchEvent(new Event("resize"));
+    expect(el.style.getPropertyValue("--lwa-vv-height")).toBe("480px");
+    expect(el.style.getPropertyValue("--lwa-vv-top")).toBe("24px");
+    viewport.offsetTop=44;viewport.dispatchEvent(new Event("scroll"));
+    expect(el.style.getPropertyValue("--lwa-vv-top")).toBe("44px");
+    unbind();viewport.height=844;viewport.dispatchEvent(new Event("resize"));
+    expect(el.style.getPropertyValue("--lwa-vv-height")).toBe("");
+  });
+  it("falls back to window size and responds to rotation when visualViewport is unavailable",()=>{
+    const source=Object.assign(new EventTarget(),{innerWidth:390,innerHeight:480,visualViewport:null}) as ViewportSource;
+    expect(visibleViewport(source)).toEqual({width:390,height:480,offsetLeft:0,offsetTop:0});
+    const el=document.createElement("div");const stop=bindVisibleViewport(el,source);
+    source.innerWidth=844;source.innerHeight=390;source.dispatchEvent(new Event("orientationchange"));
+    expect(el.style.getPropertyValue("--lwa-vv-width")).toBe("844px");
+    expect(el.style.getPropertyValue("--lwa-vv-height")).toBe("390px");stop();
+  });
+});
+
+describe("Fullscreen editor",()=>{
+  it("opens with draft and focus and closes without discarding edits",()=>{
+    let draft="原始草稿";const done=vi.fn();
+    const modal=new ComposerModal({} as App,{draft,onDraft:v=>draft=v,onClose:done,canSend:()=>true});
+    modal.open();
+    expect(modal.containerEl.classList.contains("lwa-editor-container")).toBe(true);
+    const editor=modal.contentEl.querySelector("textarea")!;
+    expect(editor.value).toBe("原始草稿");expect(document.activeElement).toBe(editor);
+    editor.value="已编辑\n第二行";editor.dispatchEvent(new Event("input"));
+    getButton(modal.contentEl,"完成").click();
+    expect(draft).toBe("已编辑\n第二行");expect(done).toHaveBeenCalledExactlyOnceWith(false);
+    expect(document.body.contains(modal.containerEl)).toBe(false);
+  });
+  it("sends once only on explicit Send and preserves normal Enter/IME composition",()=>{
+    const done=vi.fn();const draft=vi.fn();
+    const modal=new ComposerModal({} as App,{draft:"",onDraft:draft,onClose:done,canSend:()=>true});
+    modal.open();
+    const editor=modal.contentEl.querySelector("textarea")!;
+    const send=getButton(modal.contentEl,"发送");expect(send.disabled).toBe(true);
+    editor.value="message";editor.dispatchEvent(new Event("input"));expect(send.disabled).toBe(false);
+    editor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+    editor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,isComposing:true,bubbles:true}));
+    expect(done).not.toHaveBeenCalled();
+    send.click();modal.onClose();
+    expect(draft).toHaveBeenLastCalledWith("message");expect(done).toHaveBeenCalledExactlyOnceWith(true);
+  });
+  it("blocks Send when conversation is busy and preserves input on system close",()=>{
+    const onClose=vi.fn(),onDraft=vi.fn();
+    const modal=new ComposerModal({} as App,{draft:"start",onDraft,onClose,canSend:()=>false});
+    modal.open();const editor=modal.contentEl.querySelector("textarea")!;
+    editor.value="saved draft";editor.dispatchEvent(new Event("input"));
+    expect(getButton(modal.contentEl,"发送").disabled).toBe(true);
+    modal.close();
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(false);
+    expect(onDraft).toHaveBeenLastCalledWith("saved draft");
+  });
+});
+
+function workspaceMock(existing=false){
+  const leaf={setViewState:vi.fn(async()=>{})} as unknown as WorkspaceLeaf;
+  const ws={getLeavesOfType:vi.fn(()=>existing?[leaf]:[]),getLeaf:vi.fn(()=>leaf),revealLeaf:vi.fn(async()=>{}),setActiveLeaf:vi.fn()};
+  return {ws,leaf,workspace:ws as unknown as Workspace};
+}
+const manifest={id:"llm-wiki-agent",name:"LLM Wiki Agent",version:"0.2.1",minAppVersion:"1.11.4",description:"test",author:"test"} as PluginManifest;
+
+describe("Desktop entry",()=>{
+  it("opens a new root tab and makes it active",async()=>{
+    const {workspace,ws,leaf}=workspaceMock();
+    await revealWikiView(workspace,VIEW_TYPE);
+    expect(ws.getLeaf).toHaveBeenCalledExactlyOnceWith("tab");
+    expect(leaf.setViewState).toHaveBeenCalledWith({type:VIEW_TYPE,active:true});
+    expect(ws.revealLeaf).toHaveBeenCalledExactlyOnceWith(leaf);
+    expect(ws.setActiveLeaf).toHaveBeenCalledExactlyOnceWith(leaf,{focus:true});
+  });
+  it("reuses the existing chat without resetting it",async()=>{
+    const {workspace,ws,leaf}=workspaceMock(true);
+    await revealWikiView(workspace,VIEW_TYPE);
+    expect(ws.getLeaf).not.toHaveBeenCalled();expect(leaf.setViewState).not.toHaveBeenCalled();
+    expect(ws.revealLeaf).toHaveBeenCalledWith(leaf);
+  });
+  it("registers a ribbon button, status button, command and settings action",async()=>{
+    const {workspace}=workspaceMock(true);
+    const plugin=new WikiPlugin({workspace} as App,manifest);
+    const open=vi.spyOn(plugin,"openWiki").mockResolvedValue();
+    await plugin.onload();
+    const ribbon=document.querySelector<HTMLButtonElement>('button[title="打开 LLM Wiki Agent"]:not(.lwa-status-button)')!;
+    const status=document.querySelector<HTMLButtonElement>(".lwa-status-button")!;
+    expect(ribbon).toBeTruthy();expect(status.textContent).toContain("LLM Wiki");
+    ribbon.click();status.click();
+    const mock=plugin as any;
+    mock.commands.find((c:any)=>c.id==="open-wiki-agent").callback();
+    mock.settingTab.display();getButton(mock.settingTab.containerEl,"打开 LLM Wiki").click();
+    expect(open).toHaveBeenCalledTimes(4);
+  });
+  it("does not register desktop status bar on mobile",async()=>{
+    Platform.isMobileApp=true;
+    const {workspace}=workspaceMock();
+    const plugin=new WikiPlugin({workspace} as App,manifest);
+    await plugin.onload();expect(document.querySelector(".lwa-status-button")).toBeNull();
+  });
+});
+
+describe("Mobile composer integration",()=>{
+  it("opens full-screen on tapping the inline preview and preserves the previous draft",async()=>{
+    Platform.isMobileApp=true;
+    const app={} as App;
+    const leaf={app} as unknown as WorkspaceLeaf;
+    const plugin=new WikiPlugin(app,manifest);
+    // Skill discovery has a no-Vault fallback, so this integration test needs no API.
+    plugin.skillStore={exists:async()=>false} as any;
+    const view=new WikiView(leaf,plugin);await view.onOpen();
+    const preview=view.contentEl.querySelector("textarea")!;
+    expect(preview.readOnly).toBe(true);
+    preview.value="old draft";preview.click();
+    const modal=document.querySelector(".lwa-editor-container")!;
+    expect(modal).toBeTruthy();
+    const editor=modal.querySelector("textarea")!;expect(editor.value).toBe("old draft");
+    editor.value="new draft";editor.dispatchEvent(new Event("input"));
+    getButton(modal,"完成").click();
+    expect(preview.value).toBe("new draft");
+    preview.click();expect(document.querySelector(".lwa-editor-container textarea")).toBeTruthy();
+    await view.onClose();
+    expect(document.querySelector(".lwa-editor-container")).toBeNull();
+  });
+  it("sends the current full-screen draft to the existing conversation once",async()=>{
+    Platform.isMobileApp=true;
+    const app={} as App;const plugin=new WikiPlugin(app,manifest);
+    plugin.skillStore={exists:async()=>false} as any;
+    const view=new WikiView({app} as unknown as WorkspaceLeaf,plugin);await view.onOpen();
+    const preview=view.contentEl.querySelector("textarea")!;
+    const submit=vi.spyOn(view as any,"submit").mockImplementation(async()=>{expect(preview.value).toBe("send this draft")});
+    preview.click();
+    const modal=document.querySelector(".lwa-editor-container")!;
+    const editor=modal.querySelector("textarea")!;
+    editor.value="send this draft";editor.dispatchEvent(new Event("input"));
+    getButton(modal,"发送").click();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".lwa-editor-container")).toBeNull();
+  });
+  it("keeps desktop inline textarea editable",async()=>{
+    const app={} as App;const plugin=new WikiPlugin(app,manifest);
+    plugin.skillStore={exists:async()=>false} as any;
+    const view=new WikiView({app} as unknown as WorkspaceLeaf,plugin);await view.onOpen();
+    const textarea=view.contentEl.querySelector("textarea")!;
+    expect(textarea.readOnly).toBe(false);textarea.click();
+    expect(document.querySelector(".lwa-editor-container")).toBeNull();
+  });
+});

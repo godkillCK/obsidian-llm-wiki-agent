@@ -1,4 +1,4 @@
-import { Plugin, Notice, requestUrl } from "obsidian";
+import { Plugin, Notice, requestUrl, Platform, setIcon } from "obsidian";
 import { ObsidianVault } from "./obsidian-vault";
 import {ObsidianSkills} from "./obsidian-skills";
 import {installBuiltinSkills} from "./skills";
@@ -6,17 +6,29 @@ import { initialize } from "./vault";
 import { DEFAULT_SETTINGS, SECRET_ID, WikiSettingsTab, type WikiSettings } from "./settings";
 import { WikiView, VIEW_TYPE } from "./view";
 import type { Transport } from "./provider";
+import {revealWikiView} from "./entry";
 
 export default class WikiPlugin extends Plugin {
   settings:WikiSettings={...DEFAULT_SETTINGS};
   vaultPort!:ObsidianVault;
   skillStore!:ObsidianSkills;
+  private opening?:Promise<void>;
   async onload(){
     this.settings={...DEFAULT_SETTINGS,...await this.loadData()};
     this.vaultPort=new ObsidianVault(this.app);
     this.skillStore=new ObsidianSkills(this.app);
     this.registerView(VIEW_TYPE,leaf=>new WikiView(leaf,this));
-    this.addRibbonIcon("book-open","LLM Wiki Agent",()=>void this.openWiki());
+    const ribbon=this.addRibbonIcon("book-open","打开 LLM Wiki Agent",()=>void this.openWiki());
+    ribbon.setAttribute("aria-label","打开 LLM Wiki Agent");
+    if(!Platform.isMobileApp&&!Platform.isMobile){
+      const status=this.addStatusBarItem();
+      status.addClass("lwa-status-entry");
+      const button=status.createEl("button",{cls:"lwa-status-button",attr:{"aria-label":"打开 LLM Wiki Agent",title:"打开 LLM Wiki Agent"}});
+      const icon=button.createSpan({cls:"lwa-status-icon"});
+      setIcon(icon,"book-open");
+      button.createSpan({text:"LLM Wiki"});
+      button.onclick=()=>void this.openWiki();
+    }
     this.addCommand({id:"open-wiki-agent",name:"打开 LLM Wiki Agent",callback:()=>void this.openWiki()});
     this.addCommand({id:"initialize-wiki",name:"初始化 LLM Wiki",callback:()=>void this.initializeWiki()});
     this.addCommand({id:"install-wiki-skills",name:"安装缺失的 Wiki Skills",callback:()=>void this.installSkills()});
@@ -38,13 +50,13 @@ export default class WikiPlugin extends Plugin {
     try{const files=await installBuiltinSkills(this.skillStore);new Notice("已安装 "+files.length+" 个缺失 Skills，现有文件未修改");}
     catch(e){new Notice("Skills 安装失败："+(e instanceof Error?e.message:String(e)))}
   }
-  async openWiki(){
-    let leaf=this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
-    if(!leaf){
-      leaf=this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf(true);
-      await leaf.setViewState({type:VIEW_TYPE,active:true});
-    }
-    await this.app.workspace.revealLeaf(leaf);
+  openWiki():Promise<void>{
+    if(this.opening)return this.opening;
+    this.opening=(async()=>{
+      try{await revealWikiView(this.app.workspace,VIEW_TYPE);}
+      catch(e){new Notice("无法打开 LLM Wiki Agent："+(e instanceof Error?e.message:String(e)));}
+    })().finally(()=>{this.opening=undefined;});
+    return this.opening;
   }
   onunload(){for(const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)){if(leaf.view instanceof WikiView)leaf.view.cancel();leaf.detach();}}
 }

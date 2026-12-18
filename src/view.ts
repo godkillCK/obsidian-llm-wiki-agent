@@ -1,9 +1,10 @@
-import { ItemView, WorkspaceLeaf, Modal, App, Notice } from "obsidian";
+import { ItemView, WorkspaceLeaf, Modal, App, Notice, Platform } from "obsidian";
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
 import { createWikiAgent,visibleText } from "./agent";
 import type WikiPlugin from "./main";
 import type { Change } from "./vault";
 import {discoverSkills,type SkillCatalog,type Skill} from "./skills";
+import {ComposerModal} from "./composer-modal";
 export const VIEW_TYPE="llm-wiki-agent-view";
 const AUTO_MODE="@auto";
 
@@ -36,6 +37,7 @@ export class WikiView extends ItemView {
   private skillInfo!:HTMLDivElement;
   private transcript!:HTMLDivElement;
   private input!:HTMLTextAreaElement;
+  private composerModal?:ComposerModal;
   private send!:HTMLButtonElement;
   private stop!:HTMLButtonElement;
   private modeSelect!:HTMLSelectElement;
@@ -65,13 +67,38 @@ export class WikiView extends ItemView {
     this.emptyState();
     const composer=root.createDiv({cls:"lwa-composer"});
     this.input=composer.createEl("textarea",{placeholder:"输入任务，例如：总结 Agent Harness 的核心机制",attr:{rows:"3","aria-label":"任务"}});
+    if(Platform.isMobileApp||Platform.isMobile){
+      // Prevent the inline field from opening the keyboard before the full-screen editor exists.
+      this.input.readOnly=true;
+      this.input.addClass("lwa-mobile-preview");
+      this.input.setAttribute("aria-label","编辑任务（全屏）");
+      this.input.setAttribute("aria-haspopup","dialog");
+      this.input.setAttribute("placeholder","点击全屏编辑消息…");
+      this.input.addEventListener("click",()=>this.openComposer());
+      this.input.addEventListener("keydown",e=>{
+        if((e.key==="Enter"||e.key===" ")&&!e.isComposing){e.preventDefault();this.openComposer();}
+      });
+    }
     const actions=composer.createDiv({cls:"lwa-actions"});
     const active=actions.createEl("button",{text:"引用当前笔记"});
     active.onclick=()=>{const file=this.app.workspace.getActiveFile();if(file)this.input.value+=(this.input.value?" ":"")+"[["+file.path+"]]";else new Notice("没有活动笔记")};
     this.stop=actions.createEl("button",{text:"停止"});this.stop.disabled=true;this.stop.onclick=()=>this.cancel();
     this.send=actions.createEl("button",{text:"发送",cls:"mod-cta"});this.send.onclick=()=>void this.submit();
-    this.input.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();void this.submit()}});
+    this.input.addEventListener("keydown",e=>{if(!this.input.readOnly&&e.key==="Enter"&&!e.isComposing&&(e.metaKey||e.ctrlKey)){e.preventDefault();void this.submit()}});
     await this.refreshSkills();
+  }
+  private openComposer(){
+    if(this.disposed||this.running||this.refreshing||this.composerModal)return;
+    this.composerModal=new ComposerModal(this.app,{
+      draft:this.input.value,
+      onDraft:value=>{this.input.value=value;},
+      canSend:()=>!this.disposed&&!this.running&&!this.refreshing,
+      onClose:send=>{
+        this.composerModal=undefined;
+        if(send&&!this.disposed)void this.submit();
+      },
+    });
+    this.composerModal.open();
   }
   private emptyState(){this.transcript.createDiv({cls:"lwa-empty",text:"选择 .agents/skills 中的工作流，或使用自动选择（只读）。每次 Wiki 写入都需要审核。"});}
   private selected():Skill|undefined{return this.mode===AUTO_MODE?undefined:this.catalog.skills.find(s=>s.name===this.mode)}
@@ -116,7 +143,7 @@ export class WikiView extends ItemView {
     }
   }
   cancel(){this.cancelRequested=true;this.agent?.abort();if(this.running&&!this.disposed)this.status.setText("正在停止…")}
-  async onClose(){this.disposed=true;this.cancel();}
+  async onClose(){this.disposed=true;this.composerModal?.close();this.cancel();}
   private message(role:string,body:string,markdown=false){
     if(this.disposed)return;
     this.transcript.querySelector(".lwa-empty")?.remove();
@@ -151,7 +178,7 @@ export class WikiView extends ItemView {
     }
   }
   private async submit(){
-    const prompt=this.input.value.trim();if(!prompt||this.running||this.refreshing)return;
+    const draft=this.input.value;const prompt=draft.trim();if(!prompt||this.running||this.refreshing)return;
     this.running=true;this.cancelRequested=false;this.send.disabled=true;this.stop.disabled=false;this.modeSelect.disabled=true;this.reset.disabled=true;this.refresh.disabled=true;this.status.setText("准备模型请求…");
     try{
       if(!this.agent){
@@ -171,7 +198,7 @@ export class WikiView extends ItemView {
           approve:(change,signal)=>new Promise(resolve=>{if(this.disposed||signal?.aborted)resolve(false);else new ApprovalModal(this.app,change,resolve,signal).open()}),
           onEvent:e=>this.event(e)});
       }
-      this.message("user",prompt);this.input.value="";
+      this.message("user",prompt);if(this.input.value===draft)this.input.value="";
       await this.agent.prompt(prompt);
       if(!this.disposed)this.status.setText(this.agent.state.errorMessage?"任务异常结束":"任务结束 · 请审核输出与实际修改");
     }catch(e){this.message("tool",e instanceof Error?e.message:"任务执行失败");if(!this.disposed)this.status.setText("任务失败");}

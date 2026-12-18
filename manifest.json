@@ -1,7 +1,7 @@
 {
   "id": "llm-wiki-agent",
   "name": "LLM Wiki Agent",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "minAppVersion": "1.11.4",
   "description": "Maintain your evidence-linked LLM Wiki with a local Pi Agent.",
   "author": "godkillCK",
