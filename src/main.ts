@@ -6,17 +6,21 @@ import { initialize } from "./vault";
 import { DEFAULT_SETTINGS, SECRET_ID, WikiSettingsTab, type WikiSettings } from "./settings";
 import { WikiView, VIEW_TYPE } from "./view";
 import type { Transport } from "./provider";
+import {SessionRepo} from "./session";
+import {ObsidianSessions} from "./obsidian-sessions";
 import {revealWikiView} from "./entry";
 
 export default class WikiPlugin extends Plugin {
   settings:WikiSettings={...DEFAULT_SETTINGS};
   vaultPort!:ObsidianVault;
   skillStore!:ObsidianSkills;
+  sessionRepo!:SessionRepo;
   private opening?:Promise<void>;
   async onload(){
     this.settings={...DEFAULT_SETTINGS,...await this.loadData()};
     this.vaultPort=new ObsidianVault(this.app);
     this.skillStore=new ObsidianSkills(this.app);
+    this.sessionRepo=new SessionRepo(new ObsidianSessions(this.app));
     this.registerView(VIEW_TYPE,leaf=>new WikiView(leaf,this));
     const ribbon=this.addRibbonIcon("book-open","打开 LLM Wiki Agent",()=>void this.openWiki());
     ribbon.setAttribute("aria-label","打开 LLM Wiki Agent");

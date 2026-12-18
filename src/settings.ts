@@ -10,7 +10,7 @@ export class WikiSettingsTab extends PluginSettingTab {
   display(){
     const {containerEl}=this;containerEl.empty();
     containerEl.createEl("h2",{text:"LLM Wiki Agent"});
-    containerEl.createEl("p",{text:"Agent 与文件操作在 Obsidian 本地运行。所读资料与会话内容会发送至你配置的 OpenAI-compatible API，请仅使用可信端点。API Key 使用 Obsidian SecretStorage，不写入 data.json。"});
+    containerEl.createEl("p",{text:"Agent 与文件操作在 Obsidian 本地运行。所读资料与会话内容会发送至你配置的 OpenAI-compatible API，请仅使用可信端点。API Key 使用 Obsidian SecretStorage，不写入 data.json。聊天及工具记录自动以明文保存在 .agents/sessions/，可能包含资料摘录，并随 Vault 同步。请勿在聊天中输入密码或其他密钥。"});
     new Setting(containerEl).setName("打开聊天").setDesc("打开 LLM Wiki Agent 的工作区标签，关闭设置即可查看。也可使用左侧书本图标、桌面底部状态栏或命令面板。").addButton(b=>b.setButtonText("打开 LLM Wiki").setCta().onClick(()=>void this.plugin.openWiki()));
     const s=this.plugin.settings;
     new Setting(containerEl).setName("Base URL").setDesc("例如 https://api.openai.com/v1；插件自动附加 /chat/completions。").addText(t=>t.setValue(s.baseUrl).onChange(async v=>{s.baseUrl=v.trim();await this.plugin.saveSettings()}));

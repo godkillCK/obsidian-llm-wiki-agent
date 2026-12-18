@@ -4,6 +4,8 @@ import { createWikiAgent,visibleText } from "./agent";
 import type WikiPlugin from "./main";
 import type { Change } from "./vault";
 import {discoverSkills,type SkillCatalog,type Skill} from "./skills";
+import {Session,type RunStatus} from "./session";
+import {SessionModal} from "./session-modal";
 import {ComposerModal} from "./composer-modal";
 export const VIEW_TYPE="llm-wiki-agent-view";
 const AUTO_MODE="@auto";
@@ -29,6 +31,14 @@ class ApprovalModal extends Modal {
 }
 export class WikiView extends ItemView {
   private agent?:Agent;
+  private session?:Session;
+  private runId?:string;
+  private saveError?:string;
+  private secret="";
+  private historyModal?:SessionModal;
+  private historyButton!:HTMLButtonElement;
+  private resumeButton!:HTMLButtonElement;
+  private sessionTitle!:HTMLDivElement;
   private mode="wiki-query";
   private catalog:SkillCatalog={skills:[],warnings:[]};
   private refreshing=false;
@@ -56,6 +66,8 @@ export class WikiView extends ItemView {
     const head=root.createDiv({cls:"lwa-head"});
     head.createEl("h3",{text:"LLM Wiki"});
     this.reset=head.createEl("button",{text:"新会话"});this.reset.onclick=()=>void this.refreshSkills();
+    this.historyButton=head.createEl("button",{text:"历史会话"});this.historyButton.onclick=()=>this.openHistory();
+    this.sessionTitle=root.createDiv({cls:"lwa-session-title",text:"新会话 · 自动本地保存"});
     const toolbar=root.createDiv({cls:"lwa-toolbar"});
     this.modeSelect=toolbar.createEl("select",{attr:{"aria-label":"Wiki Skill"}});
     this.modeSelect.onchange=()=>{this.mode=this.modeSelect.value;this.clear()};
@@ -82,6 +94,13 @@ export class WikiView extends ItemView {
     const actions=composer.createDiv({cls:"lwa-actions"});
     const active=actions.createEl("button",{text:"引用当前笔记"});
     active.onclick=()=>{const file=this.app.workspace.getActiveFile();if(file)this.input.value+=(this.input.value?" ":"")+"[["+file.path+"]]";else new Notice("没有活动笔记")};
+    this.resumeButton=actions.createEl("button",{text:"继续中断任务"});
+    this.resumeButton.hidden=true;
+    this.resumeButton.onclick=()=>{if(!this.session||this.running||this.refreshing)return;const last=this.session.info;
+      if(this.input.value.trim()){new Notice("请先清空当前草稿或直接发送新任务");return;}
+      this.input.value="继续之前中断的任务。先读取相关文件核对实际变更；不要自动重放未知结果的工具操作。原任务："+last.lastPrompt+(last.pendingTools.length?"\n结果未知的工具："+last.pendingTools.join("、"):"");
+      void this.submit();
+    };
     this.stop=actions.createEl("button",{text:"停止"});this.stop.disabled=true;this.stop.onclick=()=>this.cancel();
     this.send=actions.createEl("button",{text:"发送",cls:"mod-cta"});this.send.onclick=()=>void this.submit();
     this.input.addEventListener("keydown",e=>{if(!this.input.readOnly&&e.key==="Enter"&&!e.isComposing&&(e.metaKey||e.ctrlKey)){e.preventDefault();void this.submit()}});
@@ -123,13 +142,13 @@ export class WikiView extends ItemView {
   }
   private clear(){
     if(this.running)return;
-    this.agent=undefined;this.transcript.empty();this.emptyState();this.renderSkillInfo();
+    this.agent=undefined;this.session=undefined;this.runId=undefined;this.updateSession();this.transcript.empty();this.emptyState();this.renderSkillInfo();
     this.status.setText(this.selected()?.writable?"就绪 · 写入需批准":"就绪 · 只读");
   }
   private async refreshSkills(){
     if(this.running||this.refreshing)return;
     const previous=this.selected();
-    this.refreshing=true;this.send.disabled=true;this.modeSelect.disabled=true;this.refresh.disabled=true;this.reset.disabled=true;
+    this.refreshing=true;this.historyButton.disabled=true;this.send.disabled=true;this.modeSelect.disabled=true;this.refresh.disabled=true;this.reset.disabled=true;
     this.status.setText("正在重新读取 Skills…");
     try{
       const next=await discoverSkills(this.plugin.skillStore);
@@ -139,11 +158,11 @@ export class WikiView extends ItemView {
     }catch(e){if(!this.disposed){this.status.setText("Skills 读取失败");new Notice(e instanceof Error?e.message:"Skills 读取失败")}}
     finally{
       this.refreshing=false;
-      if(!this.disposed){this.send.disabled=false;this.modeSelect.disabled=false;this.refresh.disabled=false;this.reset.disabled=false;}
+      if(!this.disposed){this.historyButton.disabled=false;this.send.disabled=false;this.modeSelect.disabled=false;this.refresh.disabled=false;this.reset.disabled=false;}
     }
   }
   cancel(){this.cancelRequested=true;this.agent?.abort();if(this.running&&!this.disposed)this.status.setText("正在停止…")}
-  async onClose(){this.disposed=true;this.composerModal?.close();this.cancel();}
+  async onClose(){this.disposed=true;this.composerModal?.close();this.historyModal?.close();this.cancel();}
   private message(role:string,body:string,markdown=false){
     if(this.disposed)return;
     this.transcript.querySelector(".lwa-empty")?.remove();
@@ -177,9 +196,51 @@ export class WikiView extends ItemView {
         }break;
     }
   }
+  private updateSession(){
+    const info=this.session?.info;
+    this.sessionTitle.setText(info?info.title+" · 本地会话":"新会话 · 自动本地保存");
+    this.resumeButton.hidden=!(info&&(info.status==="interrupted"||info.status==="error"));
+    this.resumeButton.disabled=this.running;
+  }
+  private openHistory(){
+    if(this.disposed||this.running||this.refreshing||!this.plugin.sessionRepo)return;
+    this.historyModal=new SessionModal(this.app,this.plugin.sessionRepo,this.plugin.vaultPort,
+      id=>this.session?.info.id===id,session=>this.restore(session));
+    this.historyModal.open();
+  }
+  private async restore(session:Session){
+    if(this.running||this.refreshing||this.disposed)throw new Error("请先停止当前任务");
+    if(session.info.archived)throw new Error("请先恢复已删除会话");
+    const catalog=await discoverSkills(this.plugin.skillStore);
+    if(this.disposed)return;
+    this.catalog=catalog;this.mode=session.info.mode;
+    const selected=this.selected();
+    if(this.mode!==AUTO_MODE&&(!selected||(!session.info.writable&&selected.writable)))this.mode=AUTO_MODE;
+    this.renderSkills();this.agent=undefined;this.session=session;this.runId=undefined;this.saveError=undefined;
+    this.transcript.empty();
+    for(const r of session.entries){
+      if(r.type==="run_start")this.message("user",r.prompt);
+      if(r.type==="message"&&r.message.role==="assistant"){
+        const body=visibleText(r.message);if(body)this.message("assistant",body,true);
+        if(r.message.errorMessage)this.message("tool",r.message.errorMessage);
+      }
+      if(r.type==="tool_start"){const args=r.args as Record<string,unknown>|undefined;this.message("tool",r.name+" · 开始 "+String(args?.path??args?.query??args?.name??""));}
+      if(r.type==="tool_end")this.message("tool",r.name+(r.isError?" · 失败或未获批准":" · 完成"));
+      if(r.type==="run_end"&&r.status!=="complete")this.message("tool","任务"+(r.status==="error"?"异常结束":"已中断"));
+    }
+    if(session.info.status==="interrupted")this.message("tool","上次任务未正常结束。请确认其他设备已停止任务，再主动继续；不会自动重放工具操作。");
+    this.updateSession();this.status.setText("已恢复历史 · "+(this.selected()?.writable?"写入需批准":"只读"));
+  }
+  private async journalEvent(e:AgentEvent){
+    if(this.session&&this.runId&&!this.saveError){
+      try{await this.session.event(this.runId,e,this.secret);}
+      catch(error){this.saveError=error instanceof Error?error.message:"会话保存失败";this.agent?.abort();}
+    }
+    this.event(e);
+  }
   private async submit(){
-    const draft=this.input.value;const prompt=draft.trim();if(!prompt||this.running||this.refreshing)return;
-    this.running=true;this.cancelRequested=false;this.send.disabled=true;this.stop.disabled=false;this.modeSelect.disabled=true;this.reset.disabled=true;this.refresh.disabled=true;this.status.setText("准备模型请求…");
+    const draft=this.input.value;const prompt=draft.trim();if(!prompt||this.running||this.refreshing||this.disposed)return;
+    this.running=true;this.saveError=undefined;this.runId=undefined;this.historyButton.disabled=true;this.resumeButton.disabled=true;this.cancelRequested=false;this.send.disabled=true;this.stop.disabled=false;this.modeSelect.disabled=true;this.reset.disabled=true;this.refresh.disabled=true;this.status.setText("准备模型请求…");
     try{
       if(!this.agent){
         const previous=this.selected();
@@ -187,21 +248,36 @@ export class WikiView extends ItemView {
         const latest=this.selected();
         if(this.disposed||this.cancelRequested){if(!this.disposed)this.status.setText("已停止");return;}
         // Do not silently turn a read-only selection into a writable one after an iCloud update.
-        if(this.mode!==AUTO_MODE&&(!latest||(!previous?.writable&&latest.writable))){
-          this.mode=AUTO_MODE;this.renderSkills();
+        if(this.mode!==AUTO_MODE&&(!latest||((!previous?.writable||this.session?.info.writable===false)&&latest.writable))){
+          this.mode=AUTO_MODE;this.renderSkills();this.clear();
           throw new Error("Skill 已删除或权限变更，请重新选择后发送");
         }
         this.renderSkills();
         const schema=this.plugin.vaultPort.exists("AGENTS.md")?await this.plugin.vaultPort.read("AGENTS.md"):"";
         if(this.disposed||this.cancelRequested){if(!this.disposed)this.status.setText("已停止");return;}
-        this.agent=createWikiAgent({vault:this.plugin.vaultPort,skill:latest,catalog:this.catalog,skillStore:this.plugin.skillStore,config:this.plugin.config(),transport:this.plugin.transport,schema,maxSteps:this.plugin.settings.maxSteps,
+        const config=this.plugin.config();
+        this.secret=config.apiKey;
+        this.agent=createWikiAgent({history:this.session?.history,canExecute:()=>!this.saveError,vault:this.plugin.vaultPort,skill:latest,catalog:this.catalog,skillStore:this.plugin.skillStore,config,transport:this.plugin.transport,schema,maxSteps:this.plugin.settings.maxSteps,
           approve:(change,signal)=>new Promise(resolve=>{if(this.disposed||signal?.aborted)resolve(false);else new ApprovalModal(this.app,change,resolve,signal).open()}),
-          onEvent:e=>this.event(e)});
+          onEvent:e=>this.journalEvent(e)});
       }
+      if(!this.session)this.session=await this.plugin.sessionRepo.create(prompt,this.mode,this.selected()?.writable===true,this.secret);
+      this.runId=await this.session.start(prompt,this.secret);
+      this.updateSession();
+      if(this.disposed||this.cancelRequested){await this.session.finish(this.runId,"interrupted");this.runId=undefined;return;}
       this.message("user",prompt);if(this.input.value===draft)this.input.value="";
       await this.agent.prompt(prompt);
-      if(!this.disposed)this.status.setText(this.agent.state.errorMessage?"任务异常结束":"任务结束 · 请审核输出与实际修改");
-    }catch(e){this.message("tool",e instanceof Error?e.message:"任务执行失败");if(!this.disposed)this.status.setText("任务失败");}
-    finally{this.running=false;if(!this.disposed){this.send.disabled=false;this.stop.disabled=true;this.modeSelect.disabled=false;this.reset.disabled=false;this.refresh.disabled=false;}}
+      if(this.saveError)throw new Error(this.saveError);
+      const last=this.agent.state.messages.filter(m=>m.role==="assistant").at(-1);
+      const state:RunStatus=this.cancelRequested||last?.stopReason==="aborted"||last?.stopReason==="toolUse"||last?.stopReason==="length"?"interrupted":this.agent.state.errorMessage||last?.stopReason==="error"?"error":"complete";
+      await this.session.finish(this.runId,state);
+      this.runId=undefined;
+      if(!this.disposed)this.status.setText(state==="complete"?"任务结束 · 已保存":state==="error"?"任务异常结束 · 已保存":"任务已中断 · 已保存");
+    }catch(e){
+      if(this.runId&&this.session&&!this.saveError){try{await this.session.finish(this.runId,"error");}catch{/* Leave unfinished journal; never overwrite a changed file. */}}
+      this.agent=undefined;this.runId=undefined;
+      this.message("tool",e instanceof Error?e.message:"任务执行失败");if(!this.disposed)this.status.setText("任务失败 · 请检查记录或重新打开历史");
+    }
+    finally{this.running=false;this.agent=undefined;if(!this.disposed){this.updateSession();this.historyButton.disabled=false;this.send.disabled=false;this.stop.disabled=true;this.modeSelect.disabled=false;this.reset.disabled=false;this.refresh.disabled=false;}}
   }
 }

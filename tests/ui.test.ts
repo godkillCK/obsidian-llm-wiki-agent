@@ -232,3 +232,30 @@ describe("Mobile composer integration",()=>{
     expect(document.querySelector(".lwa-editor-container")).toBeNull();
   });
 });
+
+describe("Local session history",()=>{
+  it("opens persisted conversations from the history button and starts a new conversation without deleting them",async()=>{
+    const {SessionRepo}=await import("../src/session");
+    const files=new Map<string,string>();
+    const repo=new SessionRepo({
+      list:async()=>[...files.keys()],read:async id=>files.get(id)!,
+      create:async(id,content)=>{files.set(id,content);},
+      process:async(id,fn)=>{files.set(id,fn(files.get(id)!));}
+    });
+    const session=await repo.create("Saved conversation","wiki-query",false);
+    await session.start("Interrupted question");
+    const app={} as App;const plugin=new WikiPlugin(app,manifest);
+    plugin.skillStore={exists:async()=>false} as any;plugin.sessionRepo=repo;
+    const view=new WikiView({app} as unknown as WorkspaceLeaf,plugin);
+    await view.onOpen();getButton(view.contentEl,"历史会话").click();
+    await vi.waitFor(()=>expect(document.querySelector(".lwa-history-title")?.textContent).toContain("Saved conversation"));
+    getButton(document.querySelector(".lwa-history")!,"打开").click();
+    await vi.waitFor(()=>expect(view.contentEl.querySelector(".lwa-transcript")?.textContent).toContain("Interrupted question"));
+    expect(getButton(view.contentEl,"继续中断任务").hidden).toBe(false);
+    expect(view.contentEl.querySelector(".lwa-session-title")?.textContent).toContain("Saved conversation");
+    getButton(view.contentEl,"新会话").click();
+    await vi.waitFor(()=>expect(view.contentEl.querySelector(".lwa-session-title")?.textContent).toContain("新会话"));
+    expect((await repo.list()).sessions).toHaveLength(1);
+    await view.onClose();
+  });
+});

@@ -2,7 +2,7 @@
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.2.1。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.3.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -82,7 +82,28 @@ Vault/
 | Synthesize | 综合已有知识，沉淀多 Agent 编排架构设计 | 每次写入审批 |
 | Lint | 检查断链、孤立、缺失来源和语义冲突，提供修复计划 | 只读 |
 
-每次切换 Skill、刷新 Skills 或点击「新会话」都开启新会话；当前会话仅保存在内存，不跨重启恢复。可以引用当前笔记；笔记引用点击后在 Obsidian 打开。单次任务默认最多 24 个工具调用；达到上限停止，不保证继续生成最终总结。每次编辑在审核弹窗中显示前后全文，并通过 Vault.process 比对审核时的完整内容；审核期间文件被修改则拒绝。不会调用删除、移动、Shell 或开放式网络工具。不同设备并发修改同一文件仍可能产生 iCloud 冲突，建议避免并发编辑，定期独立备份。
+每次切换 Skill、刷新 Skills 或点击「新会话」都开启新会话；旧会话自动保存在 Vault，点击「历史会话」重新打开。可以引用当前笔记；笔记引用点击后在 Obsidian 打开。单次任务默认最多 24 个工具调用；达到上限停止，不保证继续生成最终总结。每次编辑在审核弹窗中显示前后全文，并通过 Vault.process 比对审核时的完整内容；审核期间文件被修改则拒绝。不会调用删除、移动、Shell 或开放式网络工具。不同设备并发修改同一文件仍可能产生 iCloud 冲突，建议避免并发编辑，定期独立备份。
+
+## 本地会话（v0.3.0）
+
+```text
+Vault/
+├── .agents/
+│   ├── skills/
+│   └── sessions/
+│       ├── <session-id>.jsonl
+│       └── <session-id>.jsonl
+└── raw/
+    └── conversations/       # 仅在用户明确导出时写入
+```
+
+- 首次发送时创建会话，自动记录用户消息、模型回复、工具调用参数、工具结果及任务结束状态。不需要数据库、桌面常驻进程或自建服务。
+- 点击「历史会话」查看、打开、继续、重命名、删除（可恢复归档）或导出 Markdown。管理当前会话前先点击「新会话」。导出不覆盖已有原文；完整工具结果保留在 JSONL，Markdown 导出包含对话文本和工具执行状态。
+- 重启插件后可手动恢复历史。突然退出、停止或达到工具步数/输出限制会被识别为未完成任务；恢复时只加载合法的历史 tool-call/result 批次，不自动执行未完成的工具调用。点击「继续中断任务」才发起新的模型请求，所有 Wiki 写入仍需审批。
+- 历史按完整用户轮次裁剪最旧的模型上下文，不修改磁盘日志，也不额外调用 LLM 生成摘要。当前轮本身超过预算时仍需缩小任务范围。
+- 日志以追加记录形式保存，通过 Obsidian adapter.process 检查本地文件内容变化。日志写入失败则停止后续工具执行。每个会话独立文件，列表现场派生，不维护易冲突的共享索引。单会话字符上限为 8 Mi；达到上限请开启新会话。
+- 如果 Vault 位于 iCloud Drive，且隐藏目录已实际同步，可在 Mac/iPhone/iPad 的同一 Vault 打开记录。iCloud 不提供全局事务锁，**不要同时在不同设备继续同一个会话**；先停止原设备，等待同步完成后再恢复。未进行真机 iCloud 同步验证。
+- **隐私**：日志为明文，可能包含笔记摘录、工具参数及聊天中的敏感资料。配置的 API Key 仍在 SecretStorage；日志对已知 API Key 的文本值脱敏，但无法识别任意密码或其他密钥。归档并非物理删除。不要把实际 Vault 会话提交到公共代码仓库。
 
 ## Skills：同一份文件，移动端和 Coding Agent 共用
 
@@ -97,7 +118,7 @@ Vault/
 - 通过 Vault adapter 读取普通 Vault 索引看不到的隐藏目录；只扫描 `.agents/skills/<name>/SKILL.md`。
 - 在下拉列表显式选中 Skill，加载其正文；没有安装的内置 Skill 可在内存中回退，安装后优先使用 Vault 文件。
 - 「自动选择」仅提供名称和描述（渐进披露），模型调用 `load_skill` 按需读取正文，始终只读。需要摄入或综合写入时，显式选择相应可写 Skill。
-- 选择「刷新 Skills」重新读取 Markdown 文件并开始新会话；在已有会话中保留原来载入的 Skill，防止中途改变权限。
+- 选择「刷新 Skills」重新读取 Markdown 文件并开始新会话；每次发送重新读取当前 Skill；历史只读会话不会因 Skill 文件变化而自动升级为可写权限。
 - 支持从已加载/选择的 Skill 按需读取 `references/**/*.md`。只读文本，不执行 scripts、shell、hooks、MCP、插件安装或其他 Agent 的专有扩展。
 - 无效 YAML、目录名不匹配、超长 Skill 会在 UI 显示提示并跳过。最多扫描 100 个额外 Skill 以及四个内置名称。
 
@@ -182,6 +203,9 @@ flowchart TD
 - `src/obsidian-vault.ts`: Vault API 适配器。
 - `src/tools.ts`: TypeBox 工具 Schema，读写权限因模式变化。
 - `src/view.ts`: 聊天 UI、执行状态、确认弹窗。
+- `src/session.ts` / `src/obsidian-sessions.ts`: JSONL 会话日志、快照比较、历史恢复与独立受限存储。
+- `src/session-modal.ts`: 历史会话及导出管理。
+- `tests/session.test.ts`: 日志恢复、工具安全、冲突与上下文裁剪测试。
 - `src/composer-modal.ts` / `src/viewport.ts`: 移动端全屏消息编辑与可视视口适配。
 - `src/entry.ts`: 主工作区聊天入口及已有会话复用。
 - `src/pi-browser.ts`: 仅在 esbuild 时暴露 Pi AI 的真实浏览器安全模块，剔除 Node SDK / CLI / catalog；不是重写 Pi loop。
@@ -206,10 +230,10 @@ flowchart TD
 
 - 无真机测试、真实 API 联调，未上架 Obsidian 社区插件；初次使用前请在测试 Vault 验证。iCloud 隐藏目录同步、Mac CLI 原生 Skill 发现与链接尚未真机验证。
 - MVP 仅支持 Markdown，PDF、Word、图片原文须先转为 Markdown。搜索/检查有 500 文件、内容及返回条数限制；未覆盖全库时不得将结果视为完整。Lint 仅启发式判断缺失属性和链接，不自动认定语义冲突。
-- 暂不支持 Anthropic Messages 原生协议、OpenAI Responses、SSE/token streaming、OAuth、跨设备会话持久化、后台持续执行、多 Agent。模型须兼容标准非流式 Chat Completions function calling。
+- 暂不支持 Anthropic Messages 原生协议、OpenAI Responses、SSE/token streaming、OAuth、后台持续执行、多 Agent。模型须兼容标准非流式 Chat Completions function calling。
 - 停止会迅速放弃当前模型结果、拒绝等待审批的写入、停止后续操作；Obsidian requestUrl 本身没有 AbortSignal，已经发出的 HTTP 请求可能仍会执行。已经完成的写入不会回滚。
 - 不记录 token 价格；使用受限上下文字符预算，具体模型实际 token 消耗以 API 为准。
-- 所有写入逐文件审核；多文件任务可能部分完成，需要用户复查实际更新和索引。每次更改模型设置或 Skill 后点击新会话使新配置生效。
+- 所有写入逐文件审核；多文件任务可能部分完成，需要用户复查实际更新和索引。新任务按当前模型配置及 Skill 创建 Agent，恢复时不会自动提升原有只读权限。
 
 ## 参考
 

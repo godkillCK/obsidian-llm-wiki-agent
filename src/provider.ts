@@ -32,7 +32,15 @@ export function buildRequest(c:ProviderConfig, context:TranscriptContext) {
   const body={model:c.model,messages,stream:false,max_tokens:c.maxTokens,...(tools.length?{tools,tool_choice:"auto"}:{})};
   // Conservative char-budget rather than unreliable tokenizer guesses across models.
   const charBudget=Math.min(300000, (c.contextWindow-c.maxTokens)*2);
-  if(JSON.stringify(body).length>charBudget)throw new Error("上下文达到安全上限，请新建会话或缩小资料范围");
+  // Remove oldest complete user turns, never individual tool messages. The full
+  // journal remains on disk; this is deterministic trimming, not a model summary.
+  let trimmed=false;
+  while(JSON.stringify(body).length>charBudget){
+    const next=messages.findIndex((m,i)=>i>1&&m.role==="user");
+    if(next<0)throw new Error("当前任务上下文达到安全上限，请缩小资料范围或新建会话");
+    messages.splice(1,next-1);
+    if(!trimmed){messages[0].content=String(messages[0].content)+"\n[部分早期会话已从模型上下文裁剪，完整记录仍在本地。]";trimmed=true;}
+  }
   return body;
 }
 function abortable<T>(promise:Promise<T>, signal?:AbortSignal):Promise<T> {
