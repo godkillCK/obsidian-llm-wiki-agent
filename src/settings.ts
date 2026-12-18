@@ -1,0 +1,24 @@
+import { App, PluginSettingTab, Setting } from "obsidian";
+import type WikiPlugin from "./main";
+export interface WikiSettings {
+  baseUrl:string;model:string;contextWindow:number;maxTokens:number;maxSteps:number;
+}
+export const DEFAULT_SETTINGS:WikiSettings={baseUrl:"https://api.openai.com/v1",model:"",contextWindow:32768,maxTokens:4096,maxSteps:24};
+export const SECRET_ID="llm-wiki-agent-api-key";
+export class WikiSettingsTab extends PluginSettingTab {
+  constructor(app:App,private plugin:WikiPlugin){super(app,plugin);}
+  display(){
+    const {containerEl}=this;containerEl.empty();
+    containerEl.createEl("h2",{text:"LLM Wiki Agent"});
+    containerEl.createEl("p",{text:"Agent 与文件操作在 Obsidian 本地运行。所读资料与会话内容会发送至你配置的 OpenAI-compatible API，请仅使用可信端点。API Key 使用 Obsidian SecretStorage，不写入 data.json。"});
+    const s=this.plugin.settings;
+    new Setting(containerEl).setName("Base URL").setDesc("例如 https://api.openai.com/v1；插件自动附加 /chat/completions。").addText(t=>t.setValue(s.baseUrl).onChange(async v=>{s.baseUrl=v.trim();await this.plugin.saveSettings()}));
+    new Setting(containerEl).setName("API Key").addText(t=>{t.inputEl.type="password";t.setPlaceholder("输入新 Key（已有 Key 不展示）").onChange(v=>{this.app.secretStorage.setSecret(SECRET_ID,v.trim())})});
+    new Setting(containerEl).setName("模型 ID").setDesc("使用支持 function/tool calling 的模型。").addText(t=>t.setValue(s.model).onChange(async v=>{s.model=v.trim();await this.plugin.saveSettings()}));
+    const number=(name:string,key:"contextWindow"|"maxTokens"|"maxSteps",min:number,max:number)=>new Setting(containerEl).setName(name).addText(t=>{t.inputEl.type="number";t.inputEl.min=String(min);t.inputEl.max=String(max);t.setValue(String(s[key])).onChange(async v=>{const n=Number(v);if(Number.isInteger(n)&&n>=min&&n<=max){s[key]=n;await this.plugin.saveSettings()}})});
+    number("上下文窗口（Tokens）","contextWindow",4096,2000000);
+    number("最大输出 Tokens","maxTokens",256,32768);
+    number("单次任务最大工具调用","maxSteps",1,80);
+    new Setting(containerEl).setName("初始化 LLM Wiki").setDesc("只新建缺失目录及 AGENTS.md、index、overview、log，不覆盖既有文件。").addButton(b=>b.setButtonText("初始化").onClick(()=>void this.plugin.initializeWiki()));
+  }
+}

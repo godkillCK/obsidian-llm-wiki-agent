@@ -1,0 +1,33 @@
+{
+  "name": "obsidian-llm-wiki-agent",
+  "version": "0.1.0",
+  "description": "Mobile-first LLM Wiki inside Obsidian, powered by Pi Agent",
+  "main": "main.js",
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.mjs",
+    "dev": "node esbuild.mjs --watch",
+    "test": "vitest run",
+    "check": "npm run test && npm run build",
+    "package": "npm run build && node scripts/package.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@sinclair/typebox": "0.34.52"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "obsidian": "1.16.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

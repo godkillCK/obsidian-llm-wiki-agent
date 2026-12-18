@@ -1,0 +1,41 @@
+import { Plugin, Notice, requestUrl } from "obsidian";
+import { ObsidianVault } from "./obsidian-vault";
+import { initialize } from "./vault";
+import { DEFAULT_SETTINGS, SECRET_ID, WikiSettingsTab, type WikiSettings } from "./settings";
+import { WikiView, VIEW_TYPE } from "./view";
+import type { Transport } from "./provider";
+
+export default class WikiPlugin extends Plugin {
+  settings:WikiSettings={...DEFAULT_SETTINGS};
+  vaultPort!:ObsidianVault;
+  async onload(){
+    this.settings={...DEFAULT_SETTINGS,...await this.loadData()};
+    this.vaultPort=new ObsidianVault(this.app);
+    this.registerView(VIEW_TYPE,leaf=>new WikiView(leaf,this));
+    this.addRibbonIcon("book-open","LLM Wiki Agent",()=>void this.openWiki());
+    this.addCommand({id:"open-wiki-agent",name:"打开 LLM Wiki Agent",callback:()=>void this.openWiki()});
+    this.addCommand({id:"initialize-wiki",name:"初始化 LLM Wiki",callback:()=>void this.initializeWiki()});
+    this.addSettingTab(new WikiSettingsTab(this.app,this));
+  }
+  async saveSettings(){await this.saveData(this.settings)}
+  config(){return {...this.settings,apiKey:this.app.secretStorage.getSecret(SECRET_ID)??""}}
+  transport:Transport=async(url,key,body)=>{
+    let response;
+    try {response=await requestUrl({url,method:"POST",headers:{Authorization:"Bearer "+key},contentType:"application/json",body:JSON.stringify(body),throw:false});}
+    catch {throw new Error("无法连接模型 API，请检查端点和网络")}
+    if(response.status<200||response.status>=300)throw new Error("模型 API HTTP "+response.status+"，请检查 Key、模型 ID、配额及端点");
+    try {return response.json;}catch{throw new Error("模型 API 响应不是 JSON")}
+  };
+  async initializeWiki(){
+    try{const files=await initialize(this.vaultPort);new Notice("Wiki 初始化完成，新增 "+files.length+" 个文件");}catch(e){new Notice("初始化失败："+(e instanceof Error?e.message:String(e)))}
+  }
+  async openWiki(){
+    let leaf=this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    if(!leaf){
+      leaf=this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf(true);
+      await leaf.setViewState({type:VIEW_TYPE,active:true});
+    }
+    await this.app.workspace.revealLeaf(leaf);
+  }
+  onunload(){for(const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)){if(leaf.view instanceof WikiView)leaf.view.cancel();leaf.detach();}}
+}
