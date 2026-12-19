@@ -10,7 +10,7 @@
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.6.1。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.6.2。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -263,8 +263,8 @@ flowchart TD
 
 聊天可在当前消息显式引用一个原件，例如「总结 [[raw/inbox/iphone/报告.pdf]]」。后续需要重新查看原件时再次引用。聊天记录保存路径及模型回答，不保存附件 Base64。不要在聊天中引用不希望发送的文件。图片支持 JPG/JPEG、PNG、WebP、GIF、HEIC、HEIF 后缀，模型能否识别取决于服务商。除下述 DeepSeek 官方接口外，PDF 用 Chat Completions 的 file.file_data，图片用 image_url.url，均为内联 data URL。服务需同时支持对应输入及工具调用。接口可能忽略不支持的附件，请检查结果。单件上限 10 MiB，服务商可能有更低限制。多步 Agent 每次请求会重发原件，写入前的失败也可能自动重试。
 
-## DeepSeek 官方 PDF（v0.6.1）
+## DeepSeek 官方 PDF（v0.6.2）
 
-Base URL 为 https://api.deepseek.com 或 https://api.deepseek.com/v1 时，需另开本机「DeepSeek PDF 解析」。使用支持文件的模型，例如 deepseek-flash。插件保留 10 MiB 限制。PDF 原件上传到 DeepSeek Files，text_recognition 只提取文字，按页收费。文档对话关闭思考模式，同一任务复用 file_id，输入 Token 另计。任务结束尝试删除本次上传，断网或退出可能导致服务端留存，上传超时也可能已计费。原文件不动。第三方网关继续使用原有内联格式。
+Base URL 为 https://api.deepseek.com 或 https://api.deepseek.com/v1 时，需另开本机「DeepSeek PDF 解析」。使用支持文件的模型，例如 deepseek-flash。插件保留 10 MiB 限制。PDF 原件上传到 DeepSeek Files，按页收费。默认开启「识别 PDF 中的图片」，rich_layout_recognition 将检测到的图表、照片和示意图结合正文传给模型，可能漏图，图片占用额外输入 Token 和图片数量额度。关闭后下次任务使用 text_recognition 只提取文字。已完成的文档不会自动重新摄入，可在 wiki-ingest 聊天中引用 [[raw/inbox/iphone/报告.pdf]] 要求补充图示信息。文档对话关闭思考模式，同一任务复用 file_id，输入 Token 另计。任务结束尝试删除本次上传，断网或退出可能导致服务端留存，上传超时也可能已计费。原文件不动。第三方网关继续使用原有内联格式。
 
 DeepSeek PDF 任务失败或接口拒绝参数时暂停自动重试。开启自动摄入后打开失败的 PDF，命令面板执行「复核后重试当前 Inbox 笔记」。重跑会重新上传和计费。
