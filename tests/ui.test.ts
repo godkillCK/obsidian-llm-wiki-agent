@@ -259,3 +259,27 @@ describe("Local session history",()=>{
     await view.onClose();
   });
 });
+
+import {InboxPanel} from "../src/inbox-panel";
+import type {Inbox} from "../src/inbox";
+describe("Inbox task panel",()=>{
+  it("filters, shows failure details, deduplicates and confirms only failed items",async()=>{
+    const root="raw/inbox/iphone/";
+    const paths=["one.pdf","copy.pdf","review.md","done.md"].map(p=>root+p);
+    const queue={root,inspect:async(p:string)=>({hash:"same",job:{
+      state:p.endsWith(".pdf")?"failed":p.endsWith("done.md")?"done":"review",
+      attempts:1,error:p.endsWith(".pdf")?"HTTP 400":undefined}})} as unknown as Inbox;
+    const retry=vi.fn(async()=>{});
+    const panel=new InboxPanel({} as App,queue,()=>paths,()=>"",retry);
+    panel.open();
+    await vi.waitFor(()=>expect(panel.contentEl.textContent).toContain("HTTP 400"));
+    const el=panel.contentEl;
+    getButton(el,"失败 2").click();
+    expect(el.textContent).not.toContain("review.md");
+    getButton(el,"重试失败项 1").click();
+    expect(retry).not.toHaveBeenCalled();
+    getButton(el,"确认重试 1").click();
+    expect(retry).toHaveBeenCalledWith(new Map([[paths[0],"same"]]));
+    panel.close();
+  });
+});

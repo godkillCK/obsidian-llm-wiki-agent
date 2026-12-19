@@ -17,7 +17,7 @@ export default class WikiPlugin extends Plugin {
   vaultPort!:ObsidianVault;
   skillStore!:ObsidianSkills;
   sessionRepo!:SessionRepo;
-  inboxControl?:{root:string;enabled:()=>boolean;toggle:(value:boolean)=>Promise<void>};
+  inboxControl?:{panel:()=>void;root:string;enabled:()=>boolean;toggle:(value:boolean)=>Promise<void>};
   private opening?:Promise<void>;
   async onload(){
     this.settings={...DEFAULT_SETTINGS,...await this.loadData()};

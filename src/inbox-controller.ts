@@ -1,3 +1,4 @@
+import {InboxPanel} from "./inbox-panel";
 import {prepareOriginal,official,pdfKey} from "./deepseek";
 import {attachmentKey,mime,original} from "./attachments";
 import { Notice, Platform } from "obsidian";
@@ -28,6 +29,7 @@ export function installInbox(plugin:WikiPlugin) {
     return job;
   }
   async function save(job:Job) {
+    job.updated=Date.now();
     for(const folder of [".agents",".agents/queue",dir])
       if(!await adapter.exists(folder)) await adapter.mkdir(folder);
     await adapter.write(storage(job.hash),JSON.stringify(job));
@@ -94,14 +96,23 @@ export function installInbox(plugin:WikiPlugin) {
     },read:p=>mime(p)&&originals()?original(vault,p):port.read(safePath(p)),
     report:(p,msg)=>{if(!disposed)new Notice(p+" · "+msg);}});
   let timer:number|undefined;
-  async function scan(retry?:string) {
-    if(!active()||document.hidden)return;
+  const allPaths=()=>vault.getFiles().map(f=>f.path).filter(p=>inbox.owns(p));
+  function reason(p:string){
+    if(mime(p)&&!originals())return "请开启原件直传";
+    if(mime(p)==="application/pdf"&&official(plugin.settings.baseUrl)&&app.loadLocalStorage(pdfKey)!==true)return "请开启 DeepSeek PDF 解析";
+    if(!active())return "请开启本机自动摄入";
+    return "";
+  }
+  async function scan(retry?:string|Map<string,string>) {
+    if(!active()||document.hidden){if(retry)new Notice("请开启本机自动摄入并保持前台");return;}
     try {
-      const skipPdf=official(plugin.settings.baseUrl)&&app.loadLocalStorage(pdfKey)!==true;
-      const paths=vault.getFiles().filter(f=>!(skipPdf&&mime(f.path)==="application/pdf")&&inbox.owns(f.path)&&(!mime(f.path)||originals())).map(f=>f.path);
+      const paths=allPaths().filter(p=>!reason(p));
+      if(typeof retry==="string"&&!paths.includes(retry)){new Notice(reason(retry)||"找不到本机 Inbox 原件");return;}
       if(!await inbox.scan(paths,retry)&&retry)new Notice("队列忙，请稍后重试");
     }catch{new Notice("Inbox 扫描失败");}
   }
+  const panel=()=>new InboxPanel(app,inbox,allPaths,reason,scan).open();
+  plugin.addCommand({id:"inbox-panel",name:"摄入任务管理",callback:panel});
   function schedule(path:string) {
     if(!active()||!inbox.owns(path))return;
     inbox.invalidate(path);
@@ -126,7 +137,7 @@ export function installInbox(plugin:WikiPlugin) {
     if(!p||!inbox.owns(p)||!enabled){new Notice("请开启自动摄入并打开本平台 Inbox 笔记");return;}
     void scan(p);
   }});
-  plugin.inboxControl={root:inbox.root,enabled:()=>enabled,toggle:async value=>{
+  plugin.inboxControl={panel,root:inbox.root,enabled:()=>enabled,toggle:async value=>{
     if(value)await port.mkdir(inbox.root.slice(0,-1));
     app.saveLocalStorage(key,value);enabled=value;
     if(value)await scan();else abort?.();

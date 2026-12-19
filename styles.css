@@ -75,3 +75,9 @@
 .lwa-history-hint { color:var(--text-muted); font-size:var(--font-ui-small); overflow-wrap:anywhere; }
 .lwa-history .lwa-actions { flex-wrap:wrap; }
 .lwa-root button[hidden] { display:none !important; }
+.lwa-inbox .lwa-queue-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.lwa-inbox input[type=search]{flex:1 1 100%;min-width:0}
+.lwa-inbox small{display:block;color:var(--text-muted);margin:5px 0}
+.lwa-inbox .lwa-queue-card{padding:14px 0 2px;border-bottom:1px solid var(--background-modifier-border);overflow-wrap:anywhere;font-size:var(--font-ui-small)}
+.lwa-inbox .lwa-queue-card strong{font-size:var(--font-ui-medium)}
+.lwa-inbox .lwa-queue-tools button{min-height:34px}
