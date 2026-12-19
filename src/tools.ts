@@ -18,9 +18,9 @@ export function wikiTools(v: WikiVault, writable: boolean): AgentTool<any>[] {
     tool("wiki_lint","检查 Wiki","Heuristic report: missing links, names, sources, stale flags, unindexed/orphan candidates.",Type.Object({}),(_a,s)=>v.lint(s))
   ];
   if(writable) tools.push(
-    tool("create_note","创建笔记","Create a new wiki/*.md file after user approval. Raw and AGENTS.md are read-only.",Type.Object({path,content:Type.String({maxLength:40000})}),(a,s)=>v.create(a.path,a.content,s)),
-    tool("edit_note","精确编辑","Replace a unique exact old_text in existing wiki note after user approval. Read it first. No log rewrite.",Type.Object({path,old_text:Type.String({minLength:1,maxLength:40000}),new_text:Type.String({maxLength:40000})}),(a,s)=>v.edit(a.path,a.old_text,a.new_text,s)),
-    tool("append_log","追加日志","Append a dated meaningful change summary to wiki/log.md after user approval.",Type.Object({entry:Type.String({minLength:1,maxLength:40000})}),(a,s)=>v.appendLog(a.entry,s))
+    tool("create_note","创建笔记","Create a new wiki/*.md file directly. Raw and AGENTS.md are read-only.",Type.Object({path,content:Type.String({maxLength:40000})}),(a,s)=>v.create(a.path,a.content,s)),
+    tool("edit_note","精确编辑","Replace a unique exact old_text in existing wiki note directly. Read it first. No log rewrite.",Type.Object({path,old_text:Type.String({minLength:1,maxLength:40000}),new_text:Type.String({maxLength:40000})}),(a,s)=>v.edit(a.path,a.old_text,a.new_text,s)),
+    tool("append_log","追加日志","Append a dated meaningful change summary to wiki/log.md directly.",Type.Object({entry:Type.String({minLength:1,maxLength:40000})}),(a,s)=>v.appendLog(a.entry,s))
   );
   return tools;
 }

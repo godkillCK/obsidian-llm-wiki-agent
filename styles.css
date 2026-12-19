@@ -12,7 +12,6 @@
 .lwa-body{white-space:pre-wrap}.lwa-body p{margin:4px 0}
 .lwa-composer textarea{width:100%;resize:vertical;min-height:68px;box-sizing:border-box}
 .lwa-actions{justify-content:flex-end;margin-top:6px}.lwa-actions button{min-height:36px}
-.lwa-review pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:26vh;overflow:auto;background:var(--background-secondary);padding:10px;border-radius:8px}
 .lwa-toolbar{flex-wrap:nowrap}.lwa-toolbar select{flex:1;min-width:0;width:auto}.lwa-toolbar button{white-space:nowrap;flex-shrink:0}
 .lwa-skill-info{font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
 .lwa-skill-path{font-family:var(--font-monospace);font-size:10px;margin-top:4px}

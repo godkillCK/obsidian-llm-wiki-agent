@@ -1,7 +1,7 @@
 # LLM Wiki Agent for Obsidian
 ## 按平台自动摄入 Inbox（v0.4.0）
 
-1. 在设置初始化 Wiki，配置模型和 API Key。每台设备单独开启「本机自动摄入 Markdown」，默认关闭。开启即允许发送本平台 Inbox 里的 Markdown 和相关 Wiki 上下文到配置的模型，修改 Wiki 仍逐项审批。
+1. 在设置初始化 Wiki，配置模型和 API Key。每台设备单独开启「本机自动摄入 Markdown」，默认关闭。开启即允许发送本平台 Inbox 里的 Markdown 和相关 Wiki 上下文到配置的模型，自动直接修改 wiki/，无需确认。升级后原来已开启的设备也会直接写入。
 2. 用命令「新建本平台 Inbox 笔记」，或直接把写好的 Markdown 放进设置显示的目录。平台取值为 iphone、ipad、android、macos、windows、linux。无需设备 ID。公共目录及其他平台的文件不会触发本机任务。不支持的平台不开启队列。
 3. 例如 iPhone 处理 raw/inbox/iphone/，Mac 处理 raw/inbox/macos/。只处理非空 .md 文件，PDF、图片和网页 URL 不会自动解析。笔记静置约 5 秒以上后可能开始处理，长文建议写完再移入。
 4. 启动、回前台和每 10 秒补扫，按平台串行调用 wiki-ingest。队列记录保存在 .agents/queue/平台/SHA256.json。同平台同内容完成后跳过，原文保留在原路径以维持引用。正文改变产生新任务。已开始写入的任务中断或被拒绝会保留 review 状态，需要人工复核。写入前失败最多自动重试 3 次，间隔 10、30、120 秒。复核后打开原文执行「复核后重试当前 Inbox 笔记」。没有后台常驻或跨端锁。
@@ -10,7 +10,7 @@
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.5.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.5.1。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -86,11 +86,11 @@ Vault/
 | 模式 | 示例任务 | 权限 |
 |---|---|---|
 | Query | 根据现有知识，解释 Pi Agent 和 Agent Harness 的区别 | 只读 |
-| Ingest | 摄入 raw/articles/ 下新文章，去重、关联、更新索引和日志 | 每次写入审批 |
-| Synthesize | 综合已有知识，沉淀多 Agent 编排架构设计 | 每次写入审批 |
+| Ingest | 摄入 raw/articles/ 下新文章，去重、关联、更新索引和日志 | 直接写入 |
+| Synthesize | 综合已有知识，沉淀多 Agent 编排架构设计 | 直接写入 |
 | Lint | 检查断链、孤立、缺失来源和语义冲突，提供修复计划 | 只读 |
 
-每次切换 Skill、刷新 Skills 或点击「新会话」都开启新会话；旧会话自动保存在 Vault，点击「历史会话」重新打开。可以引用当前笔记；笔记引用点击后在 Obsidian 打开。单次任务默认最多 24 个工具调用；达到上限停止，不保证继续生成最终总结。每次编辑在审核弹窗中显示前后全文，并通过 Vault.process 比对审核时的完整内容；审核期间文件被修改则拒绝。不会调用删除、移动、Shell 或开放式网络工具。不同设备并发修改同一文件仍可能产生 iCloud 冲突，建议避免并发编辑，定期独立备份。
+每次切换 Skill、刷新 Skills 或点击「新会话」都开启新会话；旧会话自动保存在 Vault，点击「历史会话」重新打开。可以引用当前笔记；笔记引用点击后在 Obsidian 打开。单次任务默认最多 24 个工具调用；达到上限停止，不保证继续生成最终总结。编辑通过 Vault.process 比对读取时的完整内容；审核期间文件被修改则拒绝。不会调用删除、移动、Shell 或开放式网络工具。不同设备并发修改同一文件仍可能产生 iCloud 冲突，建议避免并发编辑，定期独立备份。
 
 ## 本地会话（v0.3.0）
 
@@ -107,7 +107,7 @@ Vault/
 
 - 首次发送时创建会话，自动记录用户消息、模型回复、工具调用参数、工具结果及任务结束状态。不需要数据库、桌面常驻进程或自建服务。
 - 点击「历史会话」查看、打开、继续、重命名、删除（可恢复归档）或导出 Markdown。管理当前会话前先点击「新会话」。导出不覆盖已有原文；完整工具结果保留在 JSONL，Markdown 导出包含对话文本和工具执行状态。
-- 重启插件后可手动恢复历史。突然退出、停止或达到工具步数/输出限制会被识别为未完成任务；恢复时只加载合法的历史 tool-call/result 批次，不自动执行未完成的工具调用。点击「继续中断任务」才发起新的模型请求，所有 Wiki 写入仍需审批。
+- 重启插件后可手动恢复历史。突然退出、停止或达到工具步数/输出限制会被识别为未完成任务；恢复时只加载合法的历史 tool-call/result 批次，不自动执行未完成的工具调用。点击「继续中断任务」才发起新的模型请求，可写工作流直接写入。
 - 历史按完整用户轮次裁剪最旧的模型上下文，不修改磁盘日志，也不额外调用 LLM 生成摘要。当前轮本身超过预算时仍需缩小任务范围。
 - 日志以追加记录形式保存，通过 Obsidian adapter.process 检查本地文件内容变化。日志写入失败则停止后续工具执行。每个会话独立文件，列表现场派生，不维护易冲突的共享索引。单会话字符上限为 8 Mi；达到上限请开启新会话。
 - 如果 Vault 位于 iCloud Drive，且隐藏目录已实际同步，可在 Mac/iPhone/iPad 的同一 Vault 打开记录。iCloud 不提供全局事务锁，**不要同时在不同设备继续同一个会话**；先停止原设备，等待同步完成后再恢复。未进行真机 iCloud 同步验证。
@@ -196,7 +196,7 @@ flowchart TD
     A --> P[OpenAI-compatible transport via requestUrl]
     P --> LLM[配置的 LLM API]
     A --> T[Typed Vault tools]
-    T --> G[Path and approval guards]
+    T --> G[Path and write guards]
     G --> V[Vault API / iCloud Drive]
 ```
 
@@ -207,7 +207,7 @@ flowchart TD
 - `src/obsidian-skills.ts`: 隐藏目录的受限 Vault adapter。
 - `src/agent.ts`: Pi Core Agent、真实 tool loop、步数限制、事件处理、取消。
 - `src/provider.ts`: 自定义 OpenAI Chat Completions transport，保留 Pi transcript / tool-result 语义。
-- `src/vault.ts`: 纯领域文件端口、白名单、审批、CAS 精确编辑和确定性 lint。
+- `src/vault.ts`: 纯领域文件端口、白名单、写入条件、CAS 精确编辑和确定性 lint。
 - `src/obsidian-vault.ts`: Vault API 适配器。
 - `src/tools.ts`: TypeBox 工具 Schema，读写权限因模式变化。
 - `src/view.ts`: 聊天 UI、执行状态、确认弹窗。
@@ -230,18 +230,18 @@ flowchart TD
 | read_note | 按路径及行范围读取 |
 | search_notes | 有界文本/路径搜索 |
 | wiki_lint | 断链、同名、缺失来源、过时标记、索引与孤立候选 |
-| create_note | 创建 Wiki 页面（需审批） |
-| edit_note | 精确唯一匹配替换（需审批） |
-| append_log | 追加知识变更日志（需审批） |
+| create_note | 创建 Wiki 页面（直接写入） |
+| edit_note | 精确唯一匹配替换（直接写入） |
+| append_log | 追加知识变更日志（直接写入） |
 
 ## 已知限制
 
 - 无真机测试、真实 API 联调，未上架 Obsidian 社区插件；初次使用前请在测试 Vault 验证。iCloud 隐藏目录同步、Mac CLI 原生 Skill 发现与链接尚未真机验证。
 - MVP 仅支持 Markdown，PDF、Word、图片原文须先转为 Markdown。搜索/检查有 500 文件、内容及返回条数限制；未覆盖全库时不得将结果视为完整。Lint 仅启发式判断缺失属性和链接，不自动认定语义冲突。
 - 暂不支持 Anthropic Messages 原生协议、OpenAI Responses、SSE/token streaming、OAuth、后台持续执行、多 Agent。模型须兼容标准非流式 Chat Completions function calling。
-- 停止会迅速放弃当前模型结果、拒绝等待审批的写入、停止后续操作；Obsidian requestUrl 本身没有 AbortSignal，已经发出的 HTTP 请求可能仍会执行。已经完成的写入不会回滚。
+- 停止会迅速放弃当前模型结果、停止后续操作；Obsidian requestUrl 本身没有 AbortSignal，已经发出的 HTTP 请求可能仍会执行。已经完成的写入不会回滚。
 - 不记录 token 价格；使用受限上下文字符预算，具体模型实际 token 消耗以 API 为准。
-- 所有写入逐文件审核；多文件任务可能部分完成，需要用户复查实际更新和索引。新任务按当前模型配置及 Skill 创建 Agent，恢复时不会自动提升原有只读权限。
+- 可写工作流直接写入；多文件任务可能部分完成，需要用户复查实际更新和索引。新任务按当前模型配置及 Skill 创建 Agent，恢复时不会自动提升原有只读权限。
 
 ## 参考
 

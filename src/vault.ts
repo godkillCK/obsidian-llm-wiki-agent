@@ -11,6 +11,7 @@ export interface VaultPort {
 }
 export type Change = { path: string; before: string | null; after: string };
 export type Approve = (change: Change, signal?: AbortSignal) => Promise<boolean>;
+export const directWrite=(active:()=>boolean):Approve=>async(_,signal)=>!signal?.aborted&&active();
 export function safePath(input: string, write = false): string {
   if (typeof input !== "string" || input.length > 500 || /[\\\x00-\x1f:*?"<>|]/.test(input) ||
       input.split("/").some(p => !p || p.startsWith(".") || p !== p.trim()) ||
@@ -79,9 +80,9 @@ export class WikiVault {
     const path = safePath(input,true); this.assertWrite(content); checkAbort(signal);
     if (this.vault.exists(path)) throw new Error("文件已存在，请用 edit_note");
     if (path === "wiki/log.md") throw new Error("请先初始化 Wiki，再用 append_log");
-    if (!await this.approve({path,before:null,after:content},signal)) throw new Error("用户拒绝修改");
+    if (!await this.approve({path,before:null,after:content},signal)) throw new Error("写入条件不满足，请检查来源是否已读取或任务是否已停止");
     checkAbort(signal);
-    if (this.vault.exists(path)) throw new Error("文件在审核期间已创建");
+    if (this.vault.exists(path)) throw new Error("文件已创建");
     await this.vault.mkdir(path.slice(0,path.lastIndexOf("/")));
     checkAbort(signal);
     await this.vault.create(path,content);
@@ -138,12 +139,12 @@ export class WikiVault {
   private async apply(path: string,before: string,after: string,signal?:AbortSignal) {
     if (before===after) return {path,status:"unchanged"};
     checkAbort(signal);
-    if (!await this.approve({path,before,after},signal)) throw new Error("用户拒绝修改");
+    if (!await this.approve({path,before,after},signal)) throw new Error("写入条件不满足，请检查来源是否已读取或任务是否已停止");
     checkAbort(signal);
     // The compare-and-swap is done inside Obsidian's atomic process callback.
     await this.vault.process(path,current=>{
       checkAbort(signal);
-      if (current!==before) throw new Error("审核期间文件已改变，请重新读取并审核");
+      if (current!==before) throw new Error("文件已改变，请重新读取后再修改");
       return after;
     });
     return {path,status:"updated"};

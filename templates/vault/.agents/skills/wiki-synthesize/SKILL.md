@@ -17,4 +17,4 @@ metadata:
 6. 更新受影响的主题、wiki/index.md，并向 wiki/log.md 追加真实变更。
 7. 汇报输出文件、关键结论和未验证事项。
 
-写入前预览修改并遵守所在 Agent 的审批机制。raw/、AGENTS.md 与 Skill 文件只读，不删除或批量移动，不编造证据。
+写入前遵守所在 Agent 的写入权限，允许直接写入时无需确认。raw/、AGENTS.md 与 Skill 文件只读，不删除或批量移动，不编造证据。

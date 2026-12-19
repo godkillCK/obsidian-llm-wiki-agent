@@ -1,8 +1,8 @@
-import { ItemView, WorkspaceLeaf, Modal, App, Notice, Platform } from "obsidian";
+import {directWrite} from "./vault";
+import { ItemView, WorkspaceLeaf, Notice, Platform } from "obsidian";
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
 import { createWikiAgent,visibleText } from "./agent";
 import type WikiPlugin from "./main";
-import type { Change } from "./vault";
 import {discoverSkills,type SkillCatalog,type Skill} from "./skills";
 import {Session,type RunStatus} from "./session";
 import {SessionModal} from "./session-modal";
@@ -10,25 +10,6 @@ import {ComposerModal} from "./composer-modal";
 export const VIEW_TYPE="llm-wiki-agent-view";
 const AUTO_MODE="@auto";
 
-export class ApprovalModal extends Modal {
-  private settled=false;
-  private abort=()=>this.finish(false);
-  constructor(app:App,private change:Change,private done:(allow:boolean)=>void,private signal?:AbortSignal){super(app);}
-  onOpen(){
-    this.titleEl.setText("审核 Wiki 修改");
-    this.contentEl.addClass("lwa-review");
-    this.contentEl.createEl("p",{text:this.change.path});
-    if(this.change.before!==null){this.contentEl.createEl("h4",{text:"修改前"});this.contentEl.createEl("pre",{text:this.change.before})}
-    this.contentEl.createEl("h4",{text:this.change.before===null?"新建内容":"修改后"});this.contentEl.createEl("pre",{text:this.change.after});
-    const actions=this.contentEl.createDiv({cls:"lwa-actions"});
-    actions.createEl("button",{text:"拒绝"}).onclick=()=>this.finish(false);
-    actions.createEl("button",{text:"批准修改",cls:"mod-cta"}).onclick=()=>this.finish(true);
-    this.signal?.addEventListener("abort",this.abort,{once:true});
-    if(this.signal?.aborted)this.finish(false);
-  }
-  private finish(allow:boolean){if(this.settled)return;this.settled=true;this.signal?.removeEventListener("abort",this.abort);this.done(allow);this.close()}
-  onClose(){this.signal?.removeEventListener("abort",this.abort);if(!this.settled){this.settled=true;this.done(false)}this.contentEl.empty()}
-}
 export class WikiView extends ItemView {
   private agent?:Agent;
   private session?:Session;
@@ -119,12 +100,12 @@ export class WikiView extends ItemView {
     });
     this.composerModal.open();
   }
-  private emptyState(){this.transcript.createDiv({cls:"lwa-empty",text:"选择 .agents/skills 中的工作流，或使用自动选择（只读）。每次 Wiki 写入都需要审核。"});}
+  private emptyState(){this.transcript.createDiv({cls:"lwa-empty",text:"选择 .agents/skills 中的工作流，或使用自动选择（只读）。可写工作流直接修改 wiki/。"});}
   private selected():Skill|undefined{return this.mode===AUTO_MODE?undefined:this.catalog.skills.find(s=>s.name===this.mode)}
   private renderSkills(){
     this.modeSelect.empty();
     this.modeSelect.createEl("option",{text:"自动选择 · 只读",value:AUTO_MODE});
-    for(const s of this.catalog.skills)this.modeSelect.createEl("option",{text:s.name+" · "+(s.writable?"可审核写入":"只读")+(s.source==="builtin"?" · 内置":""),value:s.name});
+    for(const s of this.catalog.skills)this.modeSelect.createEl("option",{text:s.name+" · "+(s.writable?"直接写入":"只读")+(s.source==="builtin"?" · 内置":""),value:s.name});
     if(this.mode!==AUTO_MODE&&!this.selected())this.mode=AUTO_MODE;
     this.modeSelect.value=this.mode;
     this.renderSkillInfo();
@@ -143,7 +124,7 @@ export class WikiView extends ItemView {
   private clear(){
     if(this.running)return;
     this.agent=undefined;this.session=undefined;this.runId=undefined;this.updateSession();this.transcript.empty();this.emptyState();this.renderSkillInfo();
-    this.status.setText(this.selected()?.writable?"就绪 · 写入需批准":"就绪 · 只读");
+    this.status.setText(this.selected()?.writable?"就绪 · 直接写入":"就绪 · 只读");
   }
   private async refreshSkills(){
     if(this.running||this.refreshing)return;
@@ -186,7 +167,7 @@ export class WikiView extends ItemView {
     if(this.disposed)return;
     switch(e.type){
       case "tool_execution_start":this.status.setText("执行 "+e.toolName+"…");this.message("tool",e.toolName+" · "+(e.args?.path??e.args?.query??e.args?.name??""));break;
-      case "tool_execution_end":this.message("tool",e.toolName+(e.isError?" · 失败或未获批准":" · 完成"));break;
+      case "tool_execution_end":this.message("tool",e.toolName+(e.isError?" · 失败":" · 完成"));break;
       case "message_end":
         if(e.message.role==="assistant"){
           const body=visibleText(e.message);
@@ -225,11 +206,11 @@ export class WikiView extends ItemView {
         if(r.message.errorMessage)this.message("tool",r.message.errorMessage);
       }
       if(r.type==="tool_start"){const args=r.args as Record<string,unknown>|undefined;this.message("tool",r.name+" · 开始 "+String(args?.path??args?.query??args?.name??""));}
-      if(r.type==="tool_end")this.message("tool",r.name+(r.isError?" · 失败或未获批准":" · 完成"));
+      if(r.type==="tool_end")this.message("tool",r.name+(r.isError?" · 失败":" · 完成"));
       if(r.type==="run_end"&&r.status!=="complete")this.message("tool","任务"+(r.status==="error"?"异常结束":"已中断"));
     }
     if(session.info.status==="interrupted")this.message("tool","上次任务未正常结束。请确认其他设备已停止任务，再主动继续；不会自动重放工具操作。");
-    this.updateSession();this.status.setText("已恢复历史 · "+(this.selected()?.writable?"写入需批准":"只读"));
+    this.updateSession();this.status.setText("已恢复历史 · "+(this.selected()?.writable?"直接写入":"只读"));
   }
   private async journalEvent(e:AgentEvent){
     if(this.session&&this.runId&&!this.saveError){
@@ -258,7 +239,7 @@ export class WikiView extends ItemView {
         const config=this.plugin.config();
         this.secret=config.apiKey;
         this.agent=createWikiAgent({history:this.session?.history,canExecute:()=>!this.saveError,vault:this.plugin.vaultPort,skill:latest,catalog:this.catalog,skillStore:this.plugin.skillStore,config,transport:this.plugin.transport,schema,maxSteps:this.plugin.settings.maxSteps,
-          approve:(change,signal)=>new Promise(resolve=>{if(this.disposed||signal?.aborted)resolve(false);else new ApprovalModal(this.app,change,resolve,signal).open()}),
+          approve:directWrite(()=>!this.disposed&&!this.cancelRequested),
           onEvent:e=>this.journalEvent(e)});
       }
       if(!this.session)this.session=await this.plugin.sessionRepo.create(prompt,this.mode,this.selected()?.writable===true,this.secret);
