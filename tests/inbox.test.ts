@@ -84,3 +84,31 @@ it("does not resend rejected inputs until explicit retry",async()=>{
   await q.scan([path],path);
   expect(io.run).toHaveBeenCalledTimes(2);
 });
+it("retries a cached failed PDF after restart exactly once, even when the stamp is unchanged",async()=>{
+  const {io,tick,records}=fixture();
+  const pdf="raw/inbox/iphone/报告.pdf";
+  const backend={...io,stamp:()=>"same",read:async()=>new Uint8Array([1,2,3]).buffer};
+  const first=new Inbox("iphone",backend);
+  io.run.mockRejectedValueOnce(Error("模型 API HTTP 400"));
+  await first.scan([pdf]);tick();await first.scan([pdf]);
+  expect([...records.values()][0].state).toBe("failed");
+  const restarted=new Inbox("iphone",backend);
+  await restarted.scan([pdf]);
+  await restarted.scan([pdf],pdf);
+  expect(io.run).toHaveBeenCalledTimes(2);
+  expect([...records.values()][0].state).toBe("done");
+  tick();await restarted.scan([pdf]);await restarted.scan([pdf],pdf);
+  expect(io.run).toHaveBeenCalledTimes(2);
+  expect(io.report).toHaveBeenCalledWith(pdf,expect.stringContaining("已完成"));
+});
+it("rechecks failure state and content before processing a batch",async()=>{
+  const {io,tick,q,records}=fixture();
+  io.run.mockRejectedValueOnce(Error("模型 API HTTP 400"));
+  await q.scan([path]);tick();await q.scan([path]);
+  const job=[...records.values()][0];
+  await q.scan([path],new Map([[path,"stale"]]));
+  expect(io.run).toHaveBeenCalledTimes(1);
+  await q.scan([path],new Map([[path,job.hash]]));
+  await q.scan([path],new Map([[path,job.hash]]));
+  expect(io.run).toHaveBeenCalledTimes(2);
+});
