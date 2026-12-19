@@ -1,3 +1,4 @@
+import {apiError} from "./api-error";
 import {installInbox} from "./inbox-controller";
 import { Plugin, Notice, requestUrl, Platform, setIcon } from "obsidian";
 import { ObsidianVault } from "./obsidian-vault";
@@ -47,7 +48,11 @@ export default class WikiPlugin extends Plugin {
     let response;
     try {response=await requestUrl({url,method:"POST",headers:{Authorization:"Bearer "+key},contentType:"application/json",body:JSON.stringify(body),throw:false});}
     catch {throw new Error("无法连接模型 API，请检查端点和网络")}
-    if(response.status<200||response.status>=300)throw new Error("模型 API HTTP "+response.status+"，请检查 Key、模型 ID、配额及端点");
+    if(response.status<200||response.status>=300){
+      let detail:unknown;
+      try{detail=response.json;}catch{/* Non-JSON gateway error */}
+      throw apiError(response.status,detail,key);
+    }
     try {return response.json;}catch{throw new Error("模型 API 响应不是 JSON")}
   };
   async initializeWiki(){

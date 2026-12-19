@@ -76,3 +76,11 @@ it("does not approve a moved source",async()=>{
   await q.scan([path]);tick();await q.scan([path]);
   expect([...records.values()][0].state).not.toBe("done");
 });
+it("does not resend rejected inputs until explicit retry",async()=>{
+  const {q,io,tick}=fixture();
+  io.run.mockRejectedValueOnce(Error("原件请求失败 · 模型 API HTTP 400 · invalid_value"));
+  for(let i=0;i<6;i++){await q.scan([path]);tick();}
+  expect(io.run).toHaveBeenCalledOnce();
+  await q.scan([path],path);
+  expect(io.run).toHaveBeenCalledTimes(2);
+});

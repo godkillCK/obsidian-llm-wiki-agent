@@ -108,7 +108,8 @@ export class Inbox {
       if(!touched) throw Error("未写入知识页");
       job.state="done";
     } catch(e) {
-      job.state=touched?"review":job.attempts>=4?"failed":"pending";
+      const permanent=e instanceof Error&&/DeepSeek PDF|模型 API HTTP (400|401|403|404|413|415|422)\b/.test(e.message);
+      job.state=touched?"review":permanent||job.attempts>=4?"failed":"pending";
       job.next=Date.now()+[10000,30000,120000,120000][Math.min(job.attempts-1,3)];
       this.io.report(path,(e instanceof Error?e.message:"摄入失败")+" · "+job.state);
     }
