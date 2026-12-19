@@ -1,8 +1,16 @@
 # LLM Wiki Agent for Obsidian
+## 按平台自动摄入 Inbox（v0.4.0）
+
+1. 在设置初始化 Wiki，配置模型和 API Key。每台设备单独开启「本机自动摄入 Markdown」，默认关闭。开启即允许发送本平台 Inbox 里的 Markdown 和相关 Wiki 上下文到配置的模型，修改 Wiki 仍逐项审批。
+2. 用命令「新建本平台 Inbox 笔记」，或直接把写好的 Markdown 放进设置显示的目录。平台取值为 iphone、ipad、android、macos、windows、linux。无需设备 ID。公共目录及其他平台的文件不会触发本机任务。不支持的平台不开启队列。
+3. 例如 iPhone 处理 raw/inbox/iphone/，Mac 处理 raw/inbox/macos/。只处理非空 .md 文件，PDF、图片和网页 URL 不会自动解析。笔记静置约 5 秒以上后可能开始处理，长文建议写完再移入。
+4. 启动、回前台和每 10 秒补扫，按平台串行调用 wiki-ingest。队列记录保存在 .agents/queue/平台/SHA256.json。同平台同内容完成后跳过，原文保留在原路径以维持引用。正文改变产生新任务。已开始写入的任务中断或被拒绝会保留 review 状态，需要人工复核。写入前失败最多自动重试 3 次，间隔 10、30、120 秒。复核后打开原文执行「复核后重试当前 Inbox 笔记」。没有后台常驻或跨端锁。
+5. 换机时停用旧机自动摄入，确认原文和隐藏队列已同步，配置新机密钥并开启本机开关。每个平台只在一个实例启用。转移待处理任务时先暂停原平台，等正在执行的任务结束并核对是否有部分写入，再用 Obsidian 将原文件移到目标平台 Inbox。两端队列独立，转移完成过的资料可能重复摄入。不同平台编辑相同的 Wiki 文件仍可能出现 iCloud 冲突。
+
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.3.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.4.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
