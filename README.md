@@ -1,16 +1,16 @@
 # LLM Wiki Agent for Obsidian
 ## 按平台自动摄入 Inbox（v0.4.0）
 
-1. 在设置初始化 Wiki，配置模型和 API Key。每台设备单独开启「本机自动摄入 Markdown」，默认关闭。开启即允许发送本平台 Inbox 里的 Markdown 和相关 Wiki 上下文到配置的模型，自动直接修改 wiki/，无需确认。升级后原来已开启的设备也会直接写入。
+1. 在设置初始化 Wiki，配置模型和 API Key。每台设备单独开启「本机自动摄入」，默认关闭。开启即允许发送本平台 Inbox 里的 Markdown 和相关 Wiki 上下文到配置的模型，自动直接修改 wiki/，无需确认。升级后原来已开启的设备也会直接写入。
 2. 用命令「新建本平台 Inbox 笔记」，或直接把写好的 Markdown 放进设置显示的目录。平台取值为 iphone、ipad、android、macos、windows、linux。无需设备 ID。公共目录及其他平台的文件不会触发本机任务。不支持的平台不开启队列。
-3. 例如 iPhone 处理 raw/inbox/iphone/，Mac 处理 raw/inbox/macos/。只处理非空 .md 文件，PDF、图片和网页 URL 不会自动解析。笔记静置约 5 秒以上后可能开始处理，长文建议写完再移入。
+3. 例如 iPhone 处理 raw/inbox/iphone/，Mac 处理 raw/inbox/macos/。默认只处理非空 .md 文件，可另开原件直传。网页链接不会自动抓取。笔记静置约 5 秒以上后可能开始处理，长文建议写完再移入。
 4. 启动、回前台和每 10 秒补扫，按平台串行调用 wiki-ingest。队列记录保存在 .agents/queue/平台/SHA256.json。同平台同内容完成后跳过，原文保留在原路径以维持引用。正文改变产生新任务。已开始写入的任务中断或被拒绝会保留 review 状态，需要人工复核。写入前失败最多自动重试 3 次，间隔 10、30、120 秒。复核后打开原文执行「复核后重试当前 Inbox 笔记」。没有后台常驻或跨端锁。
 5. 换机时停用旧机自动摄入，确认原文和隐藏队列已同步，配置新机密钥并开启本机开关。每个平台只在一个实例启用。转移待处理任务时先暂停原平台，等正在执行的任务结束并核对是否有部分写入，再用 Obsidian 将原文件移到目标平台 Inbox。两端队列独立，转移完成过的资料可能重复摄入。不同平台编辑相同的 Wiki 文件仍可能出现 iCloud 冲突。
 
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.5.1。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.6.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -237,7 +237,7 @@ flowchart TD
 ## 已知限制
 
 - 无真机测试、真实 API 联调，未上架 Obsidian 社区插件；初次使用前请在测试 Vault 验证。iCloud 隐藏目录同步、Mac CLI 原生 Skill 发现与链接尚未真机验证。
-- MVP 仅支持 Markdown，PDF、Word、图片原文须先转为 Markdown。搜索/检查有 500 文件、内容及返回条数限制；未覆盖全库时不得将结果视为完整。Lint 仅启发式判断缺失属性和链接，不自动认定语义冲突。
+- 全文搜索只覆盖 Markdown。原件可直接附在模型请求中，Word 暂不支持。搜索/检查有 500 文件、内容及返回条数限制；未覆盖全库时不得将结果视为完整。Lint 仅启发式判断缺失属性和链接，不自动认定语义冲突。
 - 暂不支持 Anthropic Messages 原生协议、OpenAI Responses、SSE/token streaming、OAuth、后台持续执行、多 Agent。模型须兼容标准非流式 Chat Completions function calling。
 - 停止会迅速放弃当前模型结果、停止后续操作；Obsidian requestUrl 本身没有 AbortSignal，已经发出的 HTTP 请求可能仍会执行。已经完成的写入不会回滚。
 - 不记录 token 价格；使用受限上下文字符预算，具体模型实际 token 消耗以 API 为准。
@@ -256,3 +256,9 @@ flowchart TD
 仅手动访问 GitHub API，信任 godkillCK/obsidian-llm-wiki-agent 的 main 分支。发布时必须提升三段数字版本并一起提交根目录的三个构建文件（每个小于 1 MB）。固定提交并核对 Git blob SHA，未验证作者签名。更新可执行代码前请确认信任该仓库。
 
 等待会话结束和同步完成，只在一台设备安装，保持前台，成功后完全退出并重启 Obsidian。安装前在插件目录下备份三个文件至 backup-版本-时间戳，写入报错会尝试回滚。突然退出、断电及跨设备同步冲突无法保证自动恢复，必要时从备份目录复制这三个文件覆盖并重启。备份可在确认运行正常后手动清理。
+
+## v0.6.0 原件直传
+
+在插件设置中打开「原件直传」（本机默认关闭）。如需自动处理，再开启「本机自动摄入」。两项同时开启时，本平台 Inbox 已有和新增的支持文件都会发送到配置的模型端点，可能产生费用。iPhone 快捷指令只需接收 PDF、图像和文件，直接将快捷指令输入存储在当前库 raw/inbox/iphone/，关闭询问保存位置和覆盖。保持原文件名和扩展名，同名原件请另存。回到 Obsidian 前台等待处理。原件保留原位，不生成中间 Markdown，不做本地解析、OCR 或格式转换。
+
+聊天可在当前消息显式引用一个原件，例如「总结 [[raw/inbox/iphone/报告.pdf]]」。后续需要重新查看原件时再次引用。聊天记录保存路径及模型回答，不保存附件 Base64。不要在聊天中引用不希望发送的文件。图片支持 JPG/JPEG、PNG、WebP、GIF、HEIC、HEIF 后缀，模型能否识别取决于服务商。PDF 用 Chat Completions 的 file.file_data，图片用 image_url.url，均为内联 data URL。服务需同时支持对应输入及工具调用。接口可能忽略不支持的附件，请检查结果。单件上限 10 MiB，服务商可能有更低限制。多步 Agent 每次请求会重发原件，写入前的失败也可能自动重试。

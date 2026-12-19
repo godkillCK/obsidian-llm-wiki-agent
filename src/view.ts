@@ -1,3 +1,4 @@
+import {attachmentKey,linkedOriginal,original,sendOriginal} from "./attachments";
 import {directWrite} from "./vault";
 import { ItemView, WorkspaceLeaf, Notice, Platform } from "obsidian";
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
@@ -238,7 +239,14 @@ export class WikiView extends ItemView {
         if(this.disposed||this.cancelRequested){if(!this.disposed)this.status.setText("已停止");return;}
         const config=this.plugin.config();
         this.secret=config.apiKey;
-        this.agent=createWikiAgent({history:this.session?.history,canExecute:()=>!this.saveError,vault:this.plugin.vaultPort,skill:latest,catalog:this.catalog,skillStore:this.plugin.skillStore,config,transport:this.plugin.transport,schema,maxSteps:this.plugin.settings.maxSteps,
+        const path=linkedOriginal(prompt);
+        let transport=this.plugin.transport;
+        if(path){
+          const enabled=()=>!this.disposed&&!this.cancelRequested&&this.app.loadLocalStorage(attachmentKey)===true;
+          if(!enabled())throw Error("请先在插件设置开启「原件直传」");
+          transport=sendOriginal(transport,path,await original(this.app.vault,path),enabled);
+        }
+        this.agent=createWikiAgent({history:this.session?.history,canExecute:()=>!this.saveError,vault:this.plugin.vaultPort,skill:latest,catalog:this.catalog,skillStore:this.plugin.skillStore,config,transport,schema,maxSteps:this.plugin.settings.maxSteps,
           approve:directWrite(()=>!this.disposed&&!this.cancelRequested),
           onEvent:e=>this.journalEvent(e)});
       }
