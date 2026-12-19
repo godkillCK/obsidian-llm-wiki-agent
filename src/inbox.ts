@@ -1,3 +1,4 @@
+import {mime} from "./attachments";
 export type Host = "iphone"|"ipad"|"android"|"macos"|"windows"|"linux";
 type Flags = Partial<Record<"isIosApp"|"isPhone"|"isTablet"|"isAndroidApp"|"isDesktopApp"|"isMacOS"|"isWin"|"isLinux", boolean>>;
 
@@ -10,8 +11,8 @@ export function hostFor(p: Flags): Host | undefined {
   if (p.isLinux) return "linux";
 }
 
-export async function digest(text: string) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+export async function digest(text: string|ArrayBuffer) {
+  const bytes = await crypto.subtle.digest("SHA-256", typeof text==="string"?new TextEncoder().encode(text):text);
   return Array.from(new Uint8Array(bytes), b=>b.toString(16).padStart(2,"0")).join("");
 }
 
@@ -23,7 +24,7 @@ export interface Job {
   next: number;
 }
 interface Backend {
-  read(path:string): Promise<string>;
+  read(path:string): Promise<string|ArrayBuffer>;
   load(hash:string): Promise<Job|null>;
   save(job:Job): Promise<void>;
   run(job:Job, beforeWrite:()=>Promise<void>): Promise<void>;
@@ -40,7 +41,7 @@ export class Inbox {
   private busy = false;
   constructor(host:Host, private io:Backend) { this.root = "raw/inbox/"+host+"/"; }
   owns(path:string) {
-    return path.startsWith(this.root) && /\.md$/i.test(path)
+    return path.startsWith(this.root) && (/\.md$/i.test(path)||!!mime(path))
       && !path.split("/").some(s=>!s || s.startsWith(".") || s.trim()!==s);
   }
   invalidate(path:string) { this.seen.delete(path); this.finished.delete(path); }
@@ -55,7 +56,7 @@ export class Inbox {
         if(!this.io.active()) break;
         if(retry && path!==retry)continue;
         try { await this.visit(path,path===retry); }
-        catch(e) { this.io.report(path,e instanceof Error?e.message:"队列读写失败"); }
+        catch(e) { const stamp=this.io.stamp?.(path);if(stamp&&e instanceof Error&&e.message.includes("超过 10 MiB"))this.finished.set(path,stamp);this.io.report(path,e instanceof Error?e.message:"队列读写失败"); }
       }
       return true;
     } finally { this.busy=false; }
@@ -64,7 +65,7 @@ export class Inbox {
     const stamp=this.io.stamp?.(path);
     if(stamp && !retry && this.finished.get(path)===stamp)return;
     const text=await this.io.read(path);
-    if(!text.trim()) {this.invalidate(path);return;}
+    if(typeof text==="string"?!text.trim():!text.byteLength) {this.invalidate(path);return;}
     const hash=await digest(text);
     const prior=this.seen.get(path);
     const job=await this.io.load(hash) ?? {path,hash,state:"pending",attempts:0,next:0};
@@ -84,7 +85,7 @@ export class Inbox {
     }
     if(Date.now()-prior.since<5000 || Date.now()<job.next || !this.io.active()) return;
     const check=async()=>{
-      if(!this.io.active() || this.seen.get(path)!==prior || await this.io.read(path)!==text)
+      if(!this.io.active() || this.seen.get(path)!==prior || await digest(await this.io.read(path))!==hash)
         throw Error("来源已变化或摄入暂停");
     };
     await check();

@@ -1,3 +1,4 @@
+import {attachmentKey} from "./attachments";
 import { updatePanel } from "./update";
 import { Notice, App, PluginSettingTab, Setting } from "obsidian";
 import type WikiPlugin from "./main";
@@ -14,7 +15,8 @@ export class WikiSettingsTab extends PluginSettingTab {
     if(this.plugin.manifest?.version)updatePanel(containerEl,this.plugin);
     containerEl.createEl("p",{text:"Agent 与文件操作在 Obsidian 本地运行。所读资料与会话内容会发送至你配置的 OpenAI-compatible API，请仅使用可信端点。API Key 使用 Obsidian SecretStorage，不写入 data.json。聊天及工具记录自动以明文保存在 .agents/sessions/，可能包含资料摘录，并随 Vault 同步。请勿在聊天中输入密码或其他密钥。"});
     const inbox=this.plugin.inboxControl;
-    if(inbox)new Setting(containerEl).setName("本机自动摄入 Markdown").setDesc(inbox.root+" · 开启后自动向模型发送该目录的笔记和相关 Wiki 内容。直接写入 wiki/，不弹窗确认。同一平台只在一台设备启用。").addToggle(t=>t.setValue(inbox.enabled()).onChange(async value=>{try{await inbox.toggle(value);}catch{t.setValue(inbox.enabled());new Notice("无法保存 Inbox 设置");}}));
+    if(inbox)new Setting(containerEl).setName("原件直传").setDesc("允许聊天引用 raw/ 下的 PDF 和图片。若同时开启本机自动摄入，将自动把本平台 Inbox 中已有和新增的原件完整发送给模型 API。单件最多 10 MiB，多步任务会重复发送。").addToggle(t=>t.setValue(this.app.loadLocalStorage(attachmentKey)===true).onChange(v=>this.app.saveLocalStorage(attachmentKey,v)));
+    if(inbox)new Setting(containerEl).setName("本机自动摄入").setDesc(inbox.root+" · 开启后自动向模型发送该目录的笔记和相关 Wiki 内容。直接写入 wiki/，不弹窗确认。同一平台只在一台设备启用。").addToggle(t=>t.setValue(inbox.enabled()).onChange(async value=>{try{await inbox.toggle(value);}catch{t.setValue(inbox.enabled());new Notice("无法保存 Inbox 设置");}}));
     new Setting(containerEl).setName("打开聊天").setDesc("打开 LLM Wiki Agent 的工作区标签，关闭设置即可查看。也可使用左侧书本图标、桌面底部状态栏或命令面板。").addButton(b=>b.setButtonText("打开 LLM Wiki").setCta().onClick(()=>void this.plugin.openWiki()));
     const s=this.plugin.settings;
     new Setting(containerEl).setName("Base URL").setDesc("例如 https://api.openai.com/v1；插件自动附加 /chat/completions。").addText(t=>t.setValue(s.baseUrl).onChange(async v=>{s.baseUrl=v.trim();await this.plugin.saveSettings()}));

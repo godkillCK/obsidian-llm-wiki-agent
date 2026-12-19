@@ -25,7 +25,7 @@ it("prioritizes iOS flags and fails closed",()=>{
 });
 it("skips root, foreign platforms, unsupported formats and traversal",async()=>{
   const {q,io}=fixture();
-  await q.scan(["raw/inbox/a.md","raw/inbox/ipad/a.md","raw/inbox/iphone2/a.md",path+".pdf",q.root+"../a.md"]);
+  await q.scan(["raw/inbox/a.md","raw/inbox/ipad/a.md","raw/inbox/iphone2/a.md",path+".docx",q.root+"../a.md"]);
   expect(io.read).not.toHaveBeenCalled();
 });
 it("coalesces duplicate content and survives restart",async()=>{
