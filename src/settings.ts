@@ -1,3 +1,4 @@
+import { updatePanel } from "./update";
 import { Notice, App, PluginSettingTab, Setting } from "obsidian";
 import type WikiPlugin from "./main";
 export interface WikiSettings {
@@ -10,6 +11,7 @@ export class WikiSettingsTab extends PluginSettingTab {
   display(){
     const {containerEl}=this;containerEl.empty();
     containerEl.createEl("h2",{text:"LLM Wiki Agent"});
+    if(this.plugin.manifest?.version)updatePanel(containerEl,this.plugin);
     containerEl.createEl("p",{text:"Agent 与文件操作在 Obsidian 本地运行。所读资料与会话内容会发送至你配置的 OpenAI-compatible API，请仅使用可信端点。API Key 使用 Obsidian SecretStorage，不写入 data.json。聊天及工具记录自动以明文保存在 .agents/sessions/，可能包含资料摘录，并随 Vault 同步。请勿在聊天中输入密码或其他密钥。"});
     const inbox=this.plugin.inboxControl;
     if(inbox)new Setting(containerEl).setName("本机自动摄入 Markdown").setDesc(inbox.root+" · 开启后自动向模型发送该目录的笔记和相关 Wiki 内容。写入仍需审核。同一平台只在一台设备启用。").addToggle(t=>t.setValue(inbox.enabled()).onChange(async value=>{try{await inbox.toggle(value);}catch{t.setValue(inbox.enabled());new Notice("无法保存 Inbox 设置");}}));

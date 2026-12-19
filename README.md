@@ -10,7 +10,7 @@
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.4.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.5.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -248,3 +248,11 @@ flowchart TD
 - [Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent)
 - [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)
 - [Obsidian Plugin API](https://docs.obsidian.md/Plugins/Getting+started/Build+a+plugin)
+
+## 在线升级（v0.5.0 起）
+
+首次手动覆盖插件目录内的 main.js、styles.css 和 manifest.json，保留 data.json，重启 Obsidian。以后打开设置 → LLM Wiki Agent → 检查更新，确认提交并点击安装。私有仓库需输入仅授权本仓库 Contents 只读的 GitHub 令牌，检查后清空输入框，插件不保存令牌。公开仓库可留空。
+
+仅手动访问 GitHub API，信任 godkillCK/obsidian-llm-wiki-agent 的 main 分支。发布时必须提升三段数字版本并一起提交根目录的三个构建文件（每个小于 1 MB）。固定提交并核对 Git blob SHA，未验证作者签名。更新可执行代码前请确认信任该仓库。
+
+等待会话结束和同步完成，只在一台设备安装，保持前台，成功后完全退出并重启 Obsidian。安装前在插件目录下备份三个文件至 backup-版本-时间戳，写入报错会尝试回滚。突然退出、断电及跨设备同步冲突无法保证自动恢复，必要时从备份目录复制这三个文件覆盖并重启。备份可在确认运行正常后手动清理。
