@@ -1,4 +1,5 @@
 import {prepareOriginal} from "./deepseek";
+import {sessionUsage,usageText} from "./meter";
 import {attachmentKey,linkedOriginal,original} from "./attachments";
 import {directWrite} from "./vault";
 import { ItemView, WorkspaceLeaf, Notice, Platform } from "obsidian";
@@ -21,6 +22,7 @@ export class WikiView extends ItemView {
   private historyModal?:SessionModal;
   private historyButton!:HTMLButtonElement;
   private resumeButton!:HTMLButtonElement;
+  private meter!:HTMLDivElement;
   private sessionTitle!:HTMLDivElement;
   private mode="wiki-query";
   private catalog:SkillCatalog={skills:[],warnings:[]};
@@ -58,6 +60,7 @@ export class WikiView extends ItemView {
     this.refresh.onclick=()=>void this.refreshSkills();
     this.skillInfo=root.createDiv({cls:"lwa-skill-info"});
     this.status=root.createDiv({cls:"lwa-status",text:"就绪 · 当前模式只读"});
+    this.meter=root.createDiv({cls:"lwa-status"});this.meter.hidden=true;
     this.transcript=root.createDiv({cls:"lwa-transcript",attr:{role:"log","aria-live":"polite"}});
     this.emptyState();
     const composer=root.createDiv({cls:"lwa-composer"});
@@ -172,6 +175,7 @@ export class WikiView extends ItemView {
       case "tool_execution_end":this.message("tool",e.toolName+(e.isError?" · 失败":" · 完成"));break;
       case "message_end":
         if(e.message.role==="assistant"){
+          this.updateMeter();
           const body=visibleText(e.message);
           if(body)this.message("assistant",body,true);
           if(e.message.errorMessage)this.message("tool",e.message.errorMessage);
@@ -179,7 +183,13 @@ export class WikiView extends ItemView {
         }break;
     }
   }
+  private updateMeter(){
+    const {turn,session}=sessionUsage(this.session?.entries??[]);
+    this.meter.hidden=!session.reported&&!session.missing;
+    this.meter.setText("本轮 "+usageText(turn)+" · 会话累计 "+(session.reported?session.total.toLocaleString()+(session.missing?"（部分）":""):"未上报"));
+  }
   private updateSession(){
+    this.updateMeter();
     const info=this.session?.info;
     this.sessionTitle.setText(info?info.title+" · 本地会话":"新会话 · 自动本地保存");
     this.resumeButton.hidden=!(info&&(info.status==="interrupted"||info.status==="error"));

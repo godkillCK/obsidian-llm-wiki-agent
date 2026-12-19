@@ -1,6 +1,9 @@
+import {KnowledgeIndex} from "./knowledge-index";
 import { DIRS, STARTER_FILES } from "./wiki-policy";
 
 export interface VaultPort {
+  stamp?(path:string):string|undefined;
+  knowledge?:KnowledgeIndex;
   list(): string[];
   read(path: string): Promise<string>;
   exists(path: string): boolean;
@@ -44,6 +47,9 @@ export async function initialize(vault: VaultPort) {
 }
 export class WikiVault {
   constructor(private vault: VaultPort, private approve: Approve, private writable: boolean) {}
+  index(query="",path="",offset=0,signal?:AbortSignal){
+    return (this.vault.knowledge??new KnowledgeIndex()).find(this.vault,query,path,offset,signal);
+  }
   list(scope: "wiki"|"raw"|"all", offset = 0, limit = 100) {
     const paths = this.vault.list().filter(visiblePath).filter(p => scope === "all" || p.startsWith(scope + "/")).sort();
     return { paths: paths.slice(offset, offset + Math.min(limit, 100)), total: paths.length, offset };

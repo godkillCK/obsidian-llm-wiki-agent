@@ -1,3 +1,4 @@
+import {usageText} from "./meter";
 import {App,Modal,Notice} from "obsidian";
 import type {Inbox,Job} from "./inbox";
 
@@ -92,6 +93,7 @@ export class InboxPanel extends Modal{
       const card=this.list.createDiv({cls:"lwa-queue-card"});
       card.createEl("strong",{text:r.path.slice(this.inbox.root.length)});
       card.createEl("small",{text:[labels[r.state],r.job?"尝试 "+r.job.attempts+" 次":"",r.job?.updated?new Date(r.job.updated).toLocaleString():""].filter(Boolean).join(" · ")});
+      if(r.job?.usage)card.createEl("small",{text:"累计 "+usageText(r.job.usage)});
       if(r.detail)card.createDiv({text:r.detail});
       const actions=card.createDiv({cls:"lwa-queue-tools"});
       actions.createEl("button",{text:"打开原件"}).onclick=async()=>{

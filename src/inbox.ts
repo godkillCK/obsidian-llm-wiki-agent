@@ -1,4 +1,5 @@
 import {mime} from "./attachments";
+import type {Meter} from "./meter";
 export type Host = "iphone"|"ipad"|"android"|"macos"|"windows"|"linux";
 type Flags = Partial<Record<"isIosApp"|"isPhone"|"isTablet"|"isAndroidApp"|"isDesktopApp"|"isMacOS"|"isWin"|"isLinux", boolean>>;
 
@@ -20,6 +21,7 @@ export interface Job {
   path: string;
   hash: string;
   state: "pending"|"running"|"review"|"failed"|"done";
+  usage?:Meter;
   error?:string;
   updated?:number;
   attempts: number;

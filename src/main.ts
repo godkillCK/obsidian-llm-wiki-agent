@@ -1,4 +1,5 @@
 import {apiError} from "./api-error";
+import {UsagePanel} from "./usage-panel";
 import {installInbox} from "./inbox-controller";
 import { Plugin, Notice, requestUrl, Platform, setIcon } from "obsidian";
 import { ObsidianVault } from "./obsidian-vault";
@@ -22,6 +23,17 @@ export default class WikiPlugin extends Plugin {
   async onload(){
     this.settings={...DEFAULT_SETTINGS,...await this.loadData()};
     this.vaultPort=new ObsidianVault(this.app);
+    if(this.app.vault){
+      const index=this.vaultPort.knowledge;
+      this.registerEvent(this.app.vault.on("modify",f=>index.invalidate(f.path)));
+      this.registerEvent(this.app.vault.on("delete",f=>index.invalidate(f.path)));
+      this.registerEvent(this.app.vault.on("rename",(f,old)=>{index.invalidate(old);index.invalidate(f.path)}));
+      this.addCommand({id:"rebuild-knowledge-index",name:"重建本地 Wiki 索引",callback:async()=>{
+        index.clear();
+        try{const result=await index.find(this.vaultPort);new Notice("已索引 "+result.total+" 个目录，读取失败 "+result.failures+" 篇");}
+        catch{new Notice("索引重建失败");}
+      }});
+    }
     this.skillStore=new ObsidianSkills(this.app);
     this.sessionRepo=new SessionRepo(new ObsidianSessions(this.app));
     this.registerView(VIEW_TYPE,leaf=>new WikiView(leaf,this));
@@ -36,12 +48,14 @@ export default class WikiPlugin extends Plugin {
       button.createSpan({text:"LLM Wiki"});
       button.onclick=()=>void this.openWiki();
     }
+    this.addCommand({id:"wiki-token-usage",name:"查看 Token 用量",callback:()=>this.openUsage()});
     this.addCommand({id:"open-wiki-agent",name:"打开 LLM Wiki Agent",callback:()=>void this.openWiki()});
     this.addCommand({id:"initialize-wiki",name:"初始化 LLM Wiki",callback:()=>void this.initializeWiki()});
     this.addCommand({id:"install-wiki-skills",name:"安装缺失的 Wiki Skills",callback:()=>void this.installSkills()});
     this.app.workspace.onLayoutReady?.(()=>installInbox(this));
     this.addSettingTab(new WikiSettingsTab(this.app,this));
   }
+  openUsage(){new UsagePanel(this).open()}
   async saveSettings(){await this.saveData(this.settings)}
   config(){return {...this.settings,apiKey:this.app.secretStorage.getSecret(SECRET_ID)??""}}
   transport:Transport=async(url,key,body)=>{

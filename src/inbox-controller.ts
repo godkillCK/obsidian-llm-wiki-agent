@@ -1,3 +1,4 @@
+import {emptyMeter,addUsage} from "./meter";
 import {InboxPanel} from "./inbox-panel";
 import {prepareOriginal,official,pdfKey} from "./deepseek";
 import {attachmentKey,mime,original} from "./attachments";
@@ -54,6 +55,7 @@ export function installInbox(plugin:WikiPlugin) {
     }
     const allowed=(p:string)=>(!binary&&p===job.path)||p==="AGENTS.md"||p.startsWith("wiki/");
     const scoped:VaultPort={
+      knowledge:port.knowledge,stamp:p=>port.stamp(p),
       list:()=>port.list().filter(allowed),
       exists:p=>allowed(p)&&port.exists(p),
       read:async p=>{
@@ -74,7 +76,10 @@ export function installInbox(plugin:WikiPlugin) {
       config,transport,schema,maxSteps:plugin.settings.maxSteps,
       canExecute:()=>active()&&(!binary||originals()),
       approve:directWrite(()=>sourceRead&&active()&&(!binary||originals())),
-      onEvent:e=>{if(e.type==="tool_execution_end"&&e.isError) failed=true;}
+      onEvent:e=>{
+        if(e.type==="tool_execution_end"&&e.isError)failed=true;
+        if(e.type==="message_end"&&e.message.role==="assistant")addUsage(job.usage??=emptyMeter(),e.message.usage);
+      }
     });
     if(!active()) throw Error("已暂停");
     abort=()=>agent.abort();

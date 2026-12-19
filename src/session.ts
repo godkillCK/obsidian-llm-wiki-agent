@@ -1,3 +1,4 @@
+import {sessionUsage,type Meter} from "./meter";
 import type {AgentEvent,AgentMessage} from "@earendil-works/pi-agent-core";
 import type {VaultPort} from "./vault";
 
@@ -22,7 +23,7 @@ export type Entry=Header
   |{type:"run_end";runId:string;status:RunStatus;at:number}
   |{type:"rename";title:string;at:number}
   |{type:"archive";archived:boolean;at:number};
-export type SessionInfo={id:string;title:string;mode:string;writable:boolean;created:number;updated:number;archived:boolean;status:RunStatus|"empty";lastPrompt:string;pendingTools:string[]};
+export type SessionInfo={usage?:Meter;id:string;title:string;mode:string;writable:boolean;created:number;updated:number;archived:boolean;status:RunStatus|"empty";lastPrompt:string;pendingTools:string[]};
 function assert(condition:unknown):asserts condition {if(!condition)throw new Error("会话日志不完整或格式不受支持，已保留原文件");}
 function parse(id:string,raw:string):Entry[]{
   assert(raw.length<=LIMIT&&raw.endsWith("\n"));
@@ -166,7 +167,7 @@ export class SessionRepo {
     const sessions:SessionInfo[]=[],warnings:string[]=[];
     for(const id of await this.storage.list()){
       if(!ID.test(id))continue;
-      try{sessions.push((await this.open(id)).info);}catch{warnings.push(id+"：文件无法读取（不会修改原文件）");}
+      try{const s=await this.open(id);sessions.push({...s.info,usage:sessionUsage(s.entries).session});}catch{warnings.push(id+"：文件无法读取（不会修改原文件）");}
     }
     return {sessions:sessions.sort((a,b)=>b.updated-a.updated),warnings};
   }
