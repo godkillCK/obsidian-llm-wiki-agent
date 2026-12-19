@@ -97,7 +97,7 @@ export class Inbox {
     try {
       await this.io.run(job,async()=>{
         await check();
-        // A crash after approval may have committed some edits. Never replay blindly.
+        // A crash during writes may have committed some edits. Never replay blindly.
         touched=true;
         job.state="review";
         await this.io.save(job);
