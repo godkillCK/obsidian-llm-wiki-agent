@@ -10,7 +10,7 @@ import {ComposerModal} from "./composer-modal";
 export const VIEW_TYPE="llm-wiki-agent-view";
 const AUTO_MODE="@auto";
 
-class ApprovalModal extends Modal {
+export class ApprovalModal extends Modal {
   private settled=false;
   private abort=()=>this.finish(false);
   constructor(app:App,private change:Change,private done:(allow:boolean)=>void,private signal?:AbortSignal){super(app);}

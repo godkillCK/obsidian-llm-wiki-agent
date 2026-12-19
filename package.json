@@ -1,6 +1,6 @@
 {
   "name": "obsidian-llm-wiki-agent",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "Mobile-first LLM Wiki inside Obsidian, powered by Pi Agent",
   "main": "main.js",
   "scripts": {
