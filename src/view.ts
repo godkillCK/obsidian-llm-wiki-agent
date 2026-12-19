@@ -1,4 +1,5 @@
-import {attachmentKey,linkedOriginal,original,sendOriginal} from "./attachments";
+import {prepareOriginal} from "./deepseek";
+import {attachmentKey,linkedOriginal,original} from "./attachments";
 import {directWrite} from "./vault";
 import { ItemView, WorkspaceLeaf, Notice, Platform } from "obsidian";
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
@@ -221,6 +222,7 @@ export class WikiView extends ItemView {
     this.event(e);
   }
   private async submit(){
+    let cleanup:(()=>Promise<void>)|undefined;
     const draft=this.input.value;const prompt=draft.trim();if(!prompt||this.running||this.refreshing||this.disposed)return;
     this.running=true;this.saveError=undefined;this.runId=undefined;this.historyButton.disabled=true;this.resumeButton.disabled=true;this.cancelRequested=false;this.send.disabled=true;this.stop.disabled=false;this.modeSelect.disabled=true;this.reset.disabled=true;this.refresh.disabled=true;this.status.setText("准备模型请求…");
     try{
@@ -244,7 +246,8 @@ export class WikiView extends ItemView {
         if(path){
           const enabled=()=>!this.disposed&&!this.cancelRequested&&this.app.loadLocalStorage(attachmentKey)===true;
           if(!enabled())throw Error("请先在插件设置开启「原件直传」");
-          transport=sendOriginal(transport,path,await original(this.app.vault,path),enabled);
+          const prepared=prepareOriginal(this.app,config.baseUrl,transport,path,await original(this.app.vault,path),enabled);
+          transport=prepared.transport;cleanup=prepared.close;
         }
         this.agent=createWikiAgent({history:this.session?.history,canExecute:()=>!this.saveError,vault:this.plugin.vaultPort,skill:latest,catalog:this.catalog,skillStore:this.plugin.skillStore,config,transport,schema,maxSteps:this.plugin.settings.maxSteps,
           approve:directWrite(()=>!this.disposed&&!this.cancelRequested),
@@ -267,6 +270,6 @@ export class WikiView extends ItemView {
       this.agent=undefined;this.runId=undefined;
       this.message("tool",e instanceof Error?e.message:"任务执行失败");if(!this.disposed)this.status.setText("任务失败 · 请检查记录或重新打开历史");
     }
-    finally{this.running=false;this.agent=undefined;if(!this.disposed){this.updateSession();this.historyButton.disabled=false;this.send.disabled=false;this.stop.disabled=true;this.modeSelect.disabled=false;this.reset.disabled=false;this.refresh.disabled=false;}}
+    finally{void cleanup?.();this.running=false;this.agent=undefined;if(!this.disposed){this.updateSession();this.historyButton.disabled=false;this.send.disabled=false;this.stop.disabled=true;this.modeSelect.disabled=false;this.reset.disabled=false;this.refresh.disabled=false;}}
   }
 }

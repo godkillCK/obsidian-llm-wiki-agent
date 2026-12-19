@@ -1,3 +1,4 @@
+import {pdfKey} from "./deepseek";
 import {attachmentKey} from "./attachments";
 import { updatePanel } from "./update";
 import { Notice, App, PluginSettingTab, Setting } from "obsidian";
@@ -18,6 +19,7 @@ export class WikiSettingsTab extends PluginSettingTab {
     if(inbox)new Setting(containerEl).setName("原件直传").setDesc("允许聊天引用 raw/ 下的 PDF 和图片。若同时开启本机自动摄入，将自动把本平台 Inbox 中已有和新增的原件完整发送给模型 API。单件最多 10 MiB，多步任务会重复发送。").addToggle(t=>t.setValue(this.app.loadLocalStorage(attachmentKey)===true).onChange(v=>this.app.saveLocalStorage(attachmentKey,v)));
     if(inbox)new Setting(containerEl).setName("本机自动摄入").setDesc(inbox.root+" · 开启后自动向模型发送该目录的笔记和相关 Wiki 内容。直接写入 wiki/，不弹窗确认。同一平台只在一台设备启用。").addToggle(t=>t.setValue(inbox.enabled()).onChange(async value=>{try{await inbox.toggle(value);}catch{t.setValue(inbox.enabled());new Notice("无法保存 Inbox 设置");}}));
     new Setting(containerEl).setName("打开聊天").setDesc("打开 LLM Wiki Agent 的工作区标签，关闭设置即可查看。也可使用左侧书本图标、桌面底部状态栏或命令面板。").addButton(b=>b.setButtonText("打开 LLM Wiki").setCta().onClick(()=>void this.plugin.openWiki()));
+    if(inbox)new Setting(containerEl).setName("DeepSeek PDF 解析").setDesc("仅适用于 api.deepseek.com。原件上传至 DeepSeek Files，服务端按页收费，仅提取文字。任务完成后尝试删除临时上传。请使用支持文档的模型，例如 deepseek-flash。").addToggle(t=>t.setValue(this.app.loadLocalStorage(pdfKey)===true).onChange(v=>this.app.saveLocalStorage(pdfKey,v)));
     const s=this.plugin.settings;
     new Setting(containerEl).setName("Base URL").setDesc("例如 https://api.openai.com/v1；插件自动附加 /chat/completions。").addText(t=>t.setValue(s.baseUrl).onChange(async v=>{s.baseUrl=v.trim();await this.plugin.saveSettings()}));
     new Setting(containerEl).setName("API Key").addText(t=>{t.inputEl.type="password";t.setPlaceholder("输入新 Key（已有 Key 不展示）").onChange(v=>{this.app.secretStorage.setSecret(SECRET_ID,v.trim())})});
