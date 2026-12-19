@@ -15,6 +15,7 @@ export class WikiSettingsTab extends PluginSettingTab {
     containerEl.createEl("h2",{text:"LLM Wiki Agent"});
     if(this.plugin.manifest?.version)updatePanel(containerEl,this.plugin);
     containerEl.createEl("p",{text:"Agent 与文件操作在 Obsidian 本地运行。所读资料与会话内容会发送至你配置的 OpenAI-compatible API，请仅使用可信端点。API Key 使用 Obsidian SecretStorage，不写入 data.json。聊天及工具记录自动以明文保存在 .agents/sessions/，可能包含资料摘录，并随 Vault 同步。请勿在聊天中输入密码或其他密钥。"});
+    new Setting(containerEl).setName("Token 用量").setDesc("统计本地聊天与摄入记录，不请求模型。").addButton(b=>b.setButtonText("查看用量").onClick(()=>this.plugin.openUsage()));
     const inbox=this.plugin.inboxControl;
     if(inbox)new Setting(containerEl).setName("摄入任务管理").setDesc("查看本机 Inbox 状态、失败原因和重试操作").addButton(b=>b.setButtonText("查看任务").setCta().onClick(inbox.panel));
     if(inbox)new Setting(containerEl).setName("原件直传").setDesc("允许聊天引用 raw/ 下的 PDF 和图片。若同时开启本机自动摄入，将自动把本平台 Inbox 中已有和新增的原件完整发送给模型 API。单件最多 10 MiB，多步任务会重复发送。").addToggle(t=>t.setValue(this.app.loadLocalStorage(attachmentKey)===true).onChange(v=>this.app.saveLocalStorage(attachmentKey,v)));
@@ -27,6 +28,10 @@ export class WikiSettingsTab extends PluginSettingTab {
     new Setting(containerEl).setName("API Key").addText(t=>{t.inputEl.type="password";t.setPlaceholder("输入新 Key（已有 Key 不展示）").onChange(v=>{this.app.secretStorage.setSecret(SECRET_ID,v.trim())})});
     new Setting(containerEl).setName("模型 ID").setDesc("使用支持 function/tool calling 的模型。").addText(t=>t.setValue(s.model).onChange(async v=>{s.model=v.trim();await this.plugin.saveSettings()}));
     const number=(name:string,key:"contextWindow"|"maxTokens"|"maxSteps",min:number,max:number)=>new Setting(containerEl).setName(name).addText(t=>{t.inputEl.type="number";t.inputEl.min=String(min);t.inputEl.max=String(max);t.setValue(String(s[key])).onChange(async v=>{const n=Number(v);if(Number.isInteger(n)&&n>=min&&n<=max){s[key]=n;await this.plugin.saveSettings()}})});
+    new Setting(containerEl).setName("长文档预设").setDesc("128K 上下文、8192 最大输出、40 次工具调用。应用前请确认模型支持。").addButton(b=>b.setButtonText("应用预设").onClick(async()=>{
+      Object.assign(s,{contextWindow:131072,maxTokens:8192,maxSteps:40});
+      await this.plugin.saveSettings();this.display();new Notice("已应用长文档预设");
+    }));
     number("上下文窗口（Tokens）","contextWindow",4096,2000000);
     number("最大输出 Tokens","maxTokens",256,32768);
     number("单次任务最大工具调用","maxSteps",1,80);

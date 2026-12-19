@@ -1,8 +1,14 @@
+import {KnowledgeIndex} from "./knowledge-index";
 import { App, TFile, TFolder } from "obsidian";
 import type { VaultPort } from "./vault";
 
 export class ObsidianVault implements VaultPort {
   constructor(private app:App) {}
+  knowledge=new KnowledgeIndex();
+  stamp(path:string){
+    const f=this.app.vault.getFileByPath(path);
+    return f?f.stat.mtime+"-"+f.stat.size:undefined;
+  }
   list(){return this.app.vault.getMarkdownFiles().map(f=>f.path);}
   exists(path:string){return this.app.vault.getAbstractFileByPath(path)!==null;}
   private file(path:string):TFile {

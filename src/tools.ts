@@ -12,6 +12,7 @@ export function wikiTools(v: WikiVault, writable: boolean): AgentTool<any>[] {
     }};
   }
   const tools:AgentTool<any>[]=[
+    tool("wiki_index","检索分层摘要","Local Wiki index. No arguments: folders. query: ranked page summaries. path: folder for pages or exact page for section summaries and line numbers. Paginate with offset. Verify using read_note.",Type.Object({query:Type.Optional(Type.String({maxLength:200})),path:Type.Optional(path),offset:Type.Optional(Type.Integer({minimum:0}))}),(a,s)=>v.index(a.query,a.path,a.offset,s)),
     tool("list_notes","列出笔记","List Markdown paths. Scope wiki/raw/all. Paginate via offset.",Type.Object({scope,offset:Type.Optional(Type.Integer({minimum:0})),limit:Type.Optional(Type.Integer({minimum:1,maximum:100}))}),a=>v.list(a.scope,a.offset,a.limit)),
     tool("read_note","读取笔记","Read Markdown by exact path and optional 1-based line range. Attached originals are supplied directly in the user message. Do not use this tool for binary files.",Type.Object({path,start:Type.Optional(Type.Integer({minimum:1})),limit:Type.Optional(Type.Integer({minimum:1,maximum:200}))}),a=>v.read(a.path,a.start,a.limit)),
     tool("search_notes","搜索笔记","Literal case-insensitive search in paths and contents, bounded for mobile.",Type.Object({query:Type.String({minLength:1,maxLength:300}),scope}), (a,s)=>v.search(a.query,a.scope,s)),
