@@ -81,3 +81,21 @@
 .lwa-inbox .lwa-queue-card{padding:14px 0 2px;border-bottom:1px solid var(--background-modifier-border);overflow-wrap:anywhere;font-size:var(--font-ui-small)}
 .lwa-inbox .lwa-queue-card strong{font-size:var(--font-ui-medium)}
 .lwa-inbox .lwa-queue-tools button{min-height:34px}
+.lwa-msg{flex:0 0 auto;min-width:0;max-width:100%;box-sizing:border-box}
+.lwa-role{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lwa-role button.lwa-source{display:inline-flex;width:auto;height:auto;min-height:26px;padding:2px 7px;color:var(--text-muted);font-size:var(--font-ui-smaller)}
+.lwa-markdown,.lwa-markdown .markdown-rendered{white-space:normal;overflow-wrap:anywhere;line-height:1.6;min-width:0;max-width:100%;user-select:text;-webkit-user-select:text}
+.lwa-markdown .markdown-rendered{overflow-x:auto}
+.lwa-markdown .markdown-rendered :is(h1,h2,h3,h4,h5,h6){line-height:1.35;margin:1em 0 .45em;font-weight:650}
+.lwa-markdown .markdown-rendered :is(h1,h2){font-size:1.22em}
+.lwa-markdown .markdown-rendered h3{font-size:1.1em}
+.lwa-markdown .markdown-rendered p{margin:.55em 0}
+.lwa-markdown .markdown-rendered :is(ul,ol){padding-inline-start:1.5em}
+.lwa-markdown .markdown-rendered :is(pre,.table-wrapper){max-width:100%;overflow-x:auto}
+.lwa-markdown .markdown-rendered pre{white-space:pre}
+.lwa-markdown .markdown-rendered table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}
+.lwa-markdown .markdown-rendered :is(td,th){border:1px solid var(--background-modifier-border);padding:7px 10px;min-width:6em;vertical-align:top}
+.lwa-markdown .markdown-rendered th{background:var(--background-secondary);font-weight:600}
+.lwa-composer [hidden],.lwa-editor-content [hidden]{display:none!important}
+.lwa-draft{overflow:auto;min-height:68px;max-height:32vh;border:1px solid var(--background-modifier-border);border-radius:8px;padding:10px}
+.lwa-editor-content .lwa-draft{flex:1;min-height:0;max-height:none;border:0;padding:16px 16px max(16px,env(safe-area-inset-bottom))}

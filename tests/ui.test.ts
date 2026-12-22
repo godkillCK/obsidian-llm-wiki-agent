@@ -46,7 +46,9 @@ vi.mock("obsidian",()=>{
       fn(control);return this;
     }
   }
-  return {Modal,Plugin,ItemView,PluginSettingTab,Setting,Notice:class{},TFile:class{},TFolder:class{},
+  class Component{load(){} unload(){}}
+  const MarkdownRenderer={render:vi.fn(async (_app:App,source:string,target:HTMLElement)=>{target.textContent=source})};
+  return {Component,MarkdownRenderer,Modal,Plugin,ItemView,PluginSettingTab,Setting,Notice:class{},TFile:class{},TFolder:class{},
     Platform:{isMobile:false,isMobileApp:false},setIcon:vi.fn(),requestUrl:vi.fn()};
 });
 
@@ -281,5 +283,53 @@ describe("Inbox task panel",()=>{
     getButton(el,"确认重试 1").click();
     expect(retry).toHaveBeenCalledWith(new Map([[paths[0],"same"]]));
     panel.close();
+  });
+});
+
+import {Component,MarkdownRenderer} from "obsidian";
+import {displaySource,renderMarkdown,release} from "../src/markdown";
+describe("Obsidian Markdown integration",()=>{
+  const source="### 方法\n\n**倒一杯水**\n\n| 方法 | 反馈 |\n| --- | --- |\n| A | B |\n\n[[wiki/a|笔记]]";
+  it("renders both sides and restores exact source on toggle",async()=>{
+    const app={} as App,plugin=new WikiPlugin(app,manifest);
+    plugin.skillStore={exists:async()=>false} as any;
+    const view=new WikiView({app} as unknown as WorkspaceLeaf,plugin);await view.onOpen();
+    const unload=vi.spyOn(Component.prototype,"unload");
+    vi.mocked(MarkdownRenderer.render).mockClear();
+    for(const role of ["user","assistant"])(view as any).message(role,source);
+    expect(MarkdownRenderer.render).toHaveBeenCalledTimes(2);
+    expect(MarkdownRenderer.render).toHaveBeenCalledWith(app,source,expect.any(HTMLElement),"wiki/index.md",expect.any(Component));
+    const user=view.contentEl.querySelector<HTMLElement>(".lwa-user")!;
+    getButton(user,"源码").click();
+    expect(user.querySelector(".lwa-body")?.textContent).toBe(source);
+    getButton(user,"预览").click();await view.onClose();
+    expect(unload).toHaveBeenCalledTimes(3);
+  });
+  it("keeps the original draft on mobile and sends from preview",()=>{
+    const done=vi.fn(),draft=vi.fn();
+    const modal=new ComposerModal({} as App,{draft:source,onDraft:draft,onClose:done,canSend:()=>true});
+    modal.open();getButton(modal.contentEl,"预览").click();
+    expect(modal.contentEl.querySelector("textarea")!.hidden).toBe(true);
+    getButton(modal.contentEl,"编辑").click();
+    expect(modal.contentEl.querySelector("textarea")!.value).toBe(source);
+    getButton(modal.contentEl,"预览").click();getButton(modal.contentEl,"发送").click();
+    expect(done).toHaveBeenCalledWith(true);expect(draft).toHaveBeenLastCalledWith(source);
+  });
+  it("previews desktop drafts and falls back to text on render failure",async()=>{
+    const app={} as App,plugin=new WikiPlugin(app,manifest);
+    plugin.skillStore={exists:async()=>false} as any;
+    const view=new WikiView({app} as unknown as WorkspaceLeaf,plugin);await view.onOpen();
+    const editor=view.contentEl.querySelector("textarea")!;
+    editor.value=source;getButton(view.contentEl,"预览").click();
+    expect(editor.hidden).toBe(true);
+    getButton(view.contentEl,"编辑").click();expect(editor.value).toBe(source);
+    const root=document.createElement("div");
+    vi.mocked(MarkdownRenderer.render).mockRejectedValueOnce(Error("renderer"));
+    renderMarkdown(app,root,source);await vi.waitFor(()=>expect(root.textContent).toBe(source));
+    release(root);await view.onClose();
+  });
+  it("displays embedded resources as links and fenced scripts as plain code",()=>{
+    expect(displaySource("![[a.pdf]]\n![图片](https://example.org/a.png)")).toBe("[[a.pdf]]\n[图片](https://example.org/a.png)");
+    expect(displaySource("~~~dataviewjs\ncode()\n~~~")).toBe("~~~text\ncode()\n~~~");
   });
 });

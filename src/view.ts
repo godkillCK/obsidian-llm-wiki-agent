@@ -1,3 +1,4 @@
+import {renderMarkdown,draftPreview,release,releaseAll} from "./markdown";
 import {prepareOriginal} from "./deepseek";
 import {sessionUsage,usageText} from "./meter";
 import {attachmentKey,linkedOriginal,original} from "./attachments";
@@ -31,6 +32,7 @@ export class WikiView extends ItemView {
   private refresh!:HTMLButtonElement;
   private skillInfo!:HTMLDivElement;
   private transcript!:HTMLDivElement;
+  private editDraft?:(focus?:boolean)=>void;
   private input!:HTMLTextAreaElement;
   private composerModal?:ComposerModal;
   private send!:HTMLButtonElement;
@@ -78,13 +80,14 @@ export class WikiView extends ItemView {
       });
     }
     const actions=composer.createDiv({cls:"lwa-actions"});
+    if(!this.input.readOnly)this.editDraft=draftPreview(this.app,this.input,actions.createEl("button",{text:"预览"}));
     const active=actions.createEl("button",{text:"引用当前笔记"});
-    active.onclick=()=>{const file=this.app.workspace.getActiveFile();if(file)this.input.value+=(this.input.value?" ":"")+"[["+file.path+"]]";else new Notice("没有活动笔记")};
+    active.onclick=()=>{this.editDraft?.(false);const file=this.app.workspace.getActiveFile();if(file)this.input.value+=(this.input.value?" ":"")+"[["+file.path+"]]";else new Notice("没有活动笔记")};
     this.resumeButton=actions.createEl("button",{text:"继续中断任务"});
     this.resumeButton.hidden=true;
     this.resumeButton.onclick=()=>{if(!this.session||this.running||this.refreshing)return;const last=this.session.info;
       if(this.input.value.trim()){new Notice("请先清空当前草稿或直接发送新任务");return;}
-      this.input.value="继续之前中断的任务。先读取相关文件核对实际变更；不要自动重放未知结果的工具操作。原任务："+last.lastPrompt+(last.pendingTools.length?"\n结果未知的工具："+last.pendingTools.join("、"):"");
+      this.editDraft?.(false);this.input.value="继续之前中断的任务。先读取相关文件核对实际变更；不要自动重放未知结果的工具操作。原任务："+last.lastPrompt+(last.pendingTools.length?"\n结果未知的工具："+last.pendingTools.join("、"):"");
       void this.submit();
     };
     this.stop=actions.createEl("button",{text:"停止"});this.stop.disabled=true;this.stop.onclick=()=>this.cancel();
@@ -128,7 +131,7 @@ export class WikiView extends ItemView {
   }
   private clear(){
     if(this.running)return;
-    this.agent=undefined;this.session=undefined;this.runId=undefined;this.updateSession();this.transcript.empty();this.emptyState();this.renderSkillInfo();
+    this.agent=undefined;this.session=undefined;this.runId=undefined;this.updateSession();releaseAll(this.transcript);this.transcript.empty();this.emptyState();this.renderSkillInfo();
     this.status.setText(this.selected()?.writable?"就绪 · 直接写入":"就绪 · 只读");
   }
   private async refreshSkills(){
@@ -148,24 +151,25 @@ export class WikiView extends ItemView {
     }
   }
   cancel(){this.cancelRequested=true;this.agent?.abort();if(this.running&&!this.disposed)this.status.setText("正在停止…")}
-  async onClose(){this.disposed=true;this.composerModal?.close();this.historyModal?.close();this.cancel();}
-  private message(role:string,body:string,markdown=false){
+  async onClose(){this.disposed=true;releaseAll(this.contentEl);this.composerModal?.close();this.historyModal?.close();this.cancel();}
+  private message(role:string,body:string){
     if(this.disposed)return;
     this.transcript.querySelector(".lwa-empty")?.remove();
     const el=this.transcript.createDiv({cls:"lwa-msg "+("lwa-"+role)});
-    el.createDiv({cls:"lwa-role",text:role==="user"?"你":role==="assistant"?"Wiki Agent":"执行状态"});
+    const head=el.createDiv({cls:"lwa-role",text:role==="user"?"你":role==="assistant"?"Wiki Agent":"执行状态"});
     const content=el.createDiv({cls:"lwa-body"});
-    // Render text safely, creating only user-clickable internal note links.
-    if(markdown){
-      let cursor=0;
-      for(const m of body.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g)){
-        content.append(document.createTextNode(body.slice(cursor,m.index)));
-        const link=content.createEl("a",{text:m[2]||m[1],cls:"internal-link",attr:{href:"#"}});
-        link.onclick=event=>{event.preventDefault();void this.app.workspace.openLinkText(m[1],"wiki/index.md")};
-        cursor=m.index!+m[0].length;
-      }
-      content.append(document.createTextNode(body.slice(cursor)));
-    }else content.setText(body);
+    if(role==="tool")content.setText(body);
+    else{
+      renderMarkdown(this.app,content,body,()=>{if(el===this.transcript.lastElementChild)this.transcript.scrollTop=this.transcript.scrollHeight});
+      const toggle=head.createEl("button",{text:"源码",cls:"clickable-icon lwa-source"});
+      let raw=false;
+      toggle.onclick=()=>{
+        raw=!raw;
+        if(raw){release(content);content.setText(body);}
+        else renderMarkdown(this.app,content,body);
+        toggle.setText(raw?"预览":"源码");
+      };
+    }
     this.transcript.scrollTop=this.transcript.scrollHeight;
   }
   private event(e:AgentEvent){
@@ -177,7 +181,7 @@ export class WikiView extends ItemView {
         if(e.message.role==="assistant"){
           this.updateMeter();
           const body=visibleText(e.message);
-          if(body)this.message("assistant",body,true);
+          if(body)this.message("assistant",body);
           if(e.message.errorMessage)this.message("tool",e.message.errorMessage);
           if(e.message.stopReason==="length")this.message("tool","输出被模型截断，请缩小任务范围并重新提问。");
         }break;
@@ -210,11 +214,11 @@ export class WikiView extends ItemView {
     const selected=this.selected();
     if(this.mode!==AUTO_MODE&&(!selected||(!session.info.writable&&selected.writable)))this.mode=AUTO_MODE;
     this.renderSkills();this.agent=undefined;this.session=session;this.runId=undefined;this.saveError=undefined;
-    this.transcript.empty();
+    releaseAll(this.transcript);this.transcript.empty();
     for(const r of session.entries){
       if(r.type==="run_start")this.message("user",r.prompt);
       if(r.type==="message"&&r.message.role==="assistant"){
-        const body=visibleText(r.message);if(body)this.message("assistant",body,true);
+        const body=visibleText(r.message);if(body)this.message("assistant",body);
         if(r.message.errorMessage)this.message("tool",r.message.errorMessage);
       }
       if(r.type==="tool_start"){const args=r.args as Record<string,unknown>|undefined;this.message("tool",r.name+" · 开始 "+String(args?.path??args?.query??args?.name??""));}
@@ -267,7 +271,7 @@ export class WikiView extends ItemView {
       this.runId=await this.session.start(prompt,this.secret);
       this.updateSession();
       if(this.disposed||this.cancelRequested){await this.session.finish(this.runId,"interrupted");this.runId=undefined;return;}
-      this.message("user",prompt);if(this.input.value===draft)this.input.value="";
+      this.message("user",prompt);if(this.input.value===draft){this.input.value="";this.editDraft?.(false);}
       await this.agent.prompt(prompt);
       if(this.saveError)throw new Error(this.saveError);
       const last=this.agent.state.messages.filter(m=>m.role==="assistant").at(-1);
