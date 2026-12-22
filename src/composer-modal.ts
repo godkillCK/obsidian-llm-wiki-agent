@@ -1,3 +1,4 @@
+import {draftPreview,releaseAll} from "./markdown";
 import {App, Modal} from "obsidian";
 import {bindVisibleViewport} from "./viewport";
 
@@ -28,7 +29,7 @@ export class ComposerModal extends Modal {
     const header=this.contentEl.createDiv({cls:"lwa-editor-header"});
     const done=header.createEl("button",{text:"完成",cls:"lwa-editor-done",attr:{"aria-label":"完成编辑并保留草稿"}});
     done.onclick=()=>this.close();
-    header.createEl("div",{text:"编辑消息",cls:"lwa-editor-title"});
+    const toggle=header.createEl("button",{text:"预览"});
     this.sendButton=header.createEl("button",{text:"发送",cls:"mod-cta lwa-editor-send"});
     const editor=this.editor=this.contentEl.createEl("textarea",{cls:"lwa-editor-input",attr:{
       "aria-label":"全屏消息编辑器",
@@ -38,6 +39,7 @@ export class ComposerModal extends Modal {
       enterkeyhint:"enter"
     }});
     editor.value=this.options.draft;
+    draftPreview(this.app,editor,toggle);
     const update=()=>{
       this.options.onDraft(editor.value);
       if(this.sendButton)this.sendButton.disabled=!editor.value.trim()||!this.options.canSend();
@@ -68,7 +70,7 @@ export class ComposerModal extends Modal {
     this.settled=true;
     const draft=this.editor?.value??this.options.draft;
     this.options.onDraft(draft);
-    this.editor?.blur();
+    this.editor?.blur();releaseAll(this.contentEl);
     this.unbind?.();this.unbind=undefined;
     this.contentEl.empty();
     this.options.onClose(this.sendRequested);
