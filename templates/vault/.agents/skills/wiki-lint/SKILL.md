@@ -19,3 +19,8 @@ metadata:
 ## 完成条件
 
 报告可操作，可复核，没有修改 Vault。
+
+<!-- llm-wiki-index-v1 -->
+通过 wiki-index 检查索引一致性，报告缺失、过期和孤立条目。只读巡检不修复。
+## 共享索引维护
+在 Codex 或 Claude Code 中优先使用 wiki-index Skill。查询先运行 node .agents/skills/wiki-index/scripts/index.mjs search "关键词"，再用 sections 定位并核对原文。每次修改 wiki/ 后运行 node .agents/skills/wiki-index/scripts/index.mjs update，再执行 node .agents/skills/wiki-index/scripts/index.mjs check。只读巡检仅运行 check。禁止手动修改索引 JSON。脚本不可用时直接检索 Markdown，并报告未完成的索引维护。Obsidian 内改用 wiki_index 工具及插件自动维护，不运行脚本。

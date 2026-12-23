@@ -10,7 +10,7 @@
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.7.1。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.8.1。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -63,7 +63,9 @@ Vault/
 │   ├── wiki-query/SKILL.md
 │   ├── wiki-ingest/SKILL.md
 │   ├── wiki-synthesize/SKILL.md
-│   └── wiki-lint/SKILL.md
+│   ├── wiki-lint/SKILL.md
+│   └── wiki-index/      # SKILL.md 和独立 scripts/index.mjs
+├── .agents/indexes/     # 跨端共享的派生数据
 ├── raw/                # 原始证据，只读
 │   ├── articles/
 │   ├── documents/
@@ -119,7 +121,7 @@ Vault/
 
 ### 从 v0.1.0 升级
 
-替换插件目录中的 main.js、manifest.json 与 styles.css，再重新启用插件。到设置点击「安装 Skills」，只补齐缺失的四个 Skill；若需要生成 CLAUDE.md，可点击「初始化」。现有 AGENTS.md、CLAUDE.md、raw、wiki 和已编辑过的 SKILL.md 保留不变。
+替换插件目录中的 main.js、manifest.json 与 styles.css，再重新启用插件。到设置点击「安装 Skills」，只补齐缺失的五个 Skill；若需要生成 CLAUDE.md，可点击「初始化」。现有 AGENTS.md、CLAUDE.md、raw、wiki 和已编辑过的 SKILL.md 保留不变。
 
 ### Obsidian 移动端
 
@@ -128,7 +130,7 @@ Vault/
 - 「自动选择」仅提供名称和描述（渐进披露），模型调用 `load_skill` 按需读取正文，始终只读。需要摄入或综合写入时，显式选择相应可写 Skill。
 - 选择「刷新 Skills」重新读取 Markdown 文件并开始新会话；每次发送重新读取当前 Skill；历史只读会话不会因 Skill 文件变化而自动升级为可写权限。
 - 支持从已加载/选择的 Skill 按需读取 `references/**/*.md`。只读文本，不执行 scripts、shell、hooks、MCP、插件安装或其他 Agent 的专有扩展。
-- 无效 YAML、目录名不匹配、超长 Skill 会在 UI 显示提示并跳过。最多扫描 100 个额外 Skill 以及四个内置名称。
+- 无效 YAML、目录名不匹配、超长 Skill 会在 UI 显示提示并跳过。最多扫描 100 个额外 Skill 以及五个内置名称。
 
 自定义 Skill 示例（保存为 `.agents/skills/wiki-review/SKILL.md`）：
 
@@ -147,7 +149,7 @@ metadata:
 3. 生成带笔记路径的审核意见，不修改文件。
 ```
 
-`name` 必须与目录名一致（小写字母、数字、连字符，最长 64 字符），`description` 必填。自定义 Skill 默认为只读；只有配置 `metadata.wiki-access: write` 且在插件 UI **显式选择**该 Skill 时才开放 wiki/ 写工具。wiki-query / wiki-lint 永远只读。原始资料、规则文件和 Skill 文件不能通过 Agent Vault 工具修改。该 metadata 是本插件扩展，并不是 Codex / Claude Code 权限配置。
+`name` 必须与目录名一致（小写字母、数字、连字符，最长 64 字符），`description` 必填。自定义 Skill 默认为只读；只有配置 `metadata.wiki-access: write` 且在插件 UI **显式选择**该 Skill 时才开放 wiki/ 写工具。wiki-query / wiki-lint / wiki-index 在插件对话中只读。原始资料、规则文件和 Skill 文件不能通过 Agent Vault 工具修改。该 metadata 是本插件扩展，并不是 Codex / Claude Code 权限配置。
 
 ### Mac：Codex
 
@@ -201,7 +203,7 @@ flowchart TD
 ```
 
 - `src/wiki-policy.ts`: 三层结构、初始化模板、全局 system prompt。
-- `templates/vault/.agents/skills/`: 四个可移植的 Skill Markdown 源文件。
+- `templates/vault/.agents/skills/`: 五个可移植的 Skill Markdown 源文件。
 - `src/skills.ts`: YAML 元数据、发现、安全路径、安装、引用。
 - `src/skill-tools.ts`: 渐进披露、按需加载 Skill 与引用。
 - `src/obsidian-skills.ts`: 隐藏目录的受限 Vault adapter。
@@ -286,3 +288,22 @@ DeepSeek PDF 任务失败或接口拒绝参数时暂停自动重试。开启自�
 ## 会话 Markdown（v0.7.1）
 
 用户消息、模型回复和重新打开的历史会话使用 Obsidian MarkdownRenderer.render 渲染，点击「源码」查看原文。桌面输入栏、移动端全屏编辑器可在「编辑」和「预览」间切换，发送与保存使用原始 Markdown。编辑区是文本框，不提供所见即所得编辑。工具状态保持纯文本。宽表格和代码可横向滚动，内部链接以 wiki/index.md 为相对路径基准。预览将常见图片嵌入转为链接，带语言的围栏代码按纯代码显示，避免自动执行第三方代码块。渲染异常时显示原文。
+
+## v0.8.1 共享索引与 Codex
+
+从 0.8.1 起，共享索引默认可用。新库点「初始化」即可。旧库同时存在 AGENTS.md 和 wiki/index.md 时，插件启动后自动补齐 wiki-index、脚本和维护规则。等待 iCloud 同步隐藏目录后，从 Vault 根目录新开 Codex 会话。插件只向 AGENTS.md 和四个原有工作流追加缺失的标记段，保留已有正文。若同名脚本与内置版本不同，插件会保留脚本并提示冲突。核对后用「安装缺失 Wiki Skills」重试。
+
+Mac / Linux / Windows 需 Node.js 22+，无需在库中安装依赖。插件自身不会执行磁盘脚本。桌面端仅运行自己信任的脚本。
+
+```sh
+node .agents/skills/wiki-index/scripts/index.mjs build
+node .agents/skills/wiki-index/scripts/index.mjs search "微前端 路由"
+node .agents/skills/wiki-index/scripts/index.mjs catalog
+node .agents/skills/wiki-index/scripts/index.mjs sections "wiki/concepts/微前端.md"
+node .agents/skills/wiki-index/scripts/index.mjs update
+node .agents/skills/wiki-index/scripts/index.mjs check
+```
+
+向 Codex 发送「用 $wiki-synthesize 整理这次排障，维护知识页、导航和日志，完成后更新并检查索引」。写入通过 Codex 的文件能力执行，wiki-index 维护派生数据。Skill 提供工作流约定，Codex 本身没有安装文件监听钩子。查询和检查不写文件，索引过期时按原文检索。检查返回 0 表示一致，1 表示存在差异，2 表示运行失败。
+
+插件就绪后及 wiki/ 变更静置 1.2 秒后自动维护。命令面板可执行「重建本地 Wiki 索引」或「检查共享 Wiki 索引」。代码共用 src/knowledge-index.ts，npm run build 会生成包含同一套实现的独立 CLI。文件名为路径 SHA-256，.agents/indexes/pages/ 下每篇一份 JSON，含内容哈希、标题、摘要、属性节选和章节行号，manifest.json 仅记录路径与哈希。索引含明文，请与原文同等保护。排除根导航、概览和日志，raw/ 不参与。冷启动及 CLI 查询会读取 Markdown 校验内容哈希，未变更的页面复用摘要。更新只重写变化记录并清理能确认归属的失效页面。云同步不是跨设备锁，避免多端同时批量修改，冲突时先核对 Markdown 再重建。

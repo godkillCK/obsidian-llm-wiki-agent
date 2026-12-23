@@ -1,10 +1,11 @@
+import {indexDisk} from "./shared-index";
 import {KnowledgeIndex} from "./knowledge-index";
 import { App, TFile, TFolder } from "obsidian";
 import type { VaultPort } from "./vault";
 
 export class ObsidianVault implements VaultPort {
-  constructor(private app:App) {}
-  knowledge=new KnowledgeIndex();
+  knowledge:KnowledgeIndex;
+  constructor(private app:App) {this.knowledge=new KnowledgeIndex(app.vault?.adapter?indexDisk(app.vault.adapter):undefined)}
   stamp(path:string){
     const f=this.app.vault.getFileByPath(path);
     return f?f.stat.mtime+"-"+f.stat.size:undefined;

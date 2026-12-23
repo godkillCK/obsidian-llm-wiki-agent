@@ -36,6 +36,6 @@ export class WikiSettingsTab extends PluginSettingTab {
     number("最大输出 Tokens","maxTokens",256,32768);
     number("单次任务最大工具调用","maxSteps",1,80);
     new Setting(containerEl).setName("初始化 LLM Wiki").setDesc("只新建缺失目录及 AGENTS.md、CLAUDE.md、Wiki 导航、.agents/skills 内置工作流，不覆盖既有文件。").addButton(b=>b.setButtonText("初始化").onClick(()=>void this.plugin.initializeWiki()));
-    new Setting(containerEl).setName("安装缺失 Wiki Skills").setDesc("将四个内置工作流写入 .agents/skills/<name>/SKILL.md。已有 Skill 不覆盖；修改后在聊天栏刷新。").addButton(b=>b.setButtonText("安装 Skills").onClick(()=>void this.plugin.installSkills()));
+    new Setting(containerEl).setName("安装缺失 Wiki Skills").setDesc("将五个内置工作流写入 .agents/skills/<name>/SKILL.md。已初始化的库会自动追加缺失的索引规则，保留原文。修改后在聊天栏刷新。").addButton(b=>b.setButtonText("安装 Skills").onClick(()=>void this.plugin.installSkills()));
   }
 }

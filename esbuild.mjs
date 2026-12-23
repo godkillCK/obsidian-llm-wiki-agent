@@ -10,7 +10,7 @@ const config = {
   plugins: [{
     name: "pi-browser",
     setup(b) {
-      b.onResolve({filter:/\.md\?raw$/},a=>({path:resolve(a.resolveDir,a.path.slice(0,-4)),namespace:"skill-markdown"}));
+      b.onResolve({filter:/\.(md|mjs)\?raw$/},a=>({path:resolve(a.resolveDir,a.path.slice(0,-4)),namespace:"skill-markdown"}));
       b.onLoad({filter:/.*/,namespace:"skill-markdown"},a=>({contents:readFileSync(a.path,"utf8"),loader:"text",watchFiles:[a.path]}));
       b.onResolve({ filter: /^@earendil-works\/pi-ai$/ }, () => ({path:resolve("src/pi-browser.ts")}));
       b.onResolve({filter: /.*/}, a => {

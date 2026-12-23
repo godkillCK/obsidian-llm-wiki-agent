@@ -1,5 +1,5 @@
 import {parseDocument} from "yaml";
-import {BUILTIN_SKILLS} from "./builtin-skills";
+import {BUILTIN_SKILLS,INDEX_CLI} from "./builtin-skills";
 import {checkAbort} from "./vault";
 
 export const SKILL_ROOT=".agents/skills";
@@ -43,7 +43,7 @@ export function parseSkill(text:string,folder:string,source:Skill["source"]):Ski
   if(typeof data.description!=="string"||!data.description.trim()||data.description.length>1024)throw new Error("description 必须是 1–1024 字符的文本");
   if(!match[2].trim())throw new Error("SKILL.md 缺少指令正文");
   // Access is a host policy, not a model instruction. Query and lint are always read-only.
-  const writable=folder!=="wiki-query"&&folder!=="wiki-lint"&&data.metadata?.["wiki-access"]==="write";
+  const writable=folder!=="wiki-query"&&folder!=="wiki-lint"&&folder!=="wiki-index"&&data.metadata?.["wiki-access"]==="write";
   return {name:folder,description:data.description.trim(),body:match[2].trim(),path,source,writable};
 }
 export function builtinSkill(name:string):Skill {
@@ -87,6 +87,9 @@ export async function installBuiltinSkills(store:SkillStore):Promise<string[]>{
     if(await store.exists(path))continue;
     await store.create(path,content);created.push(path);
   }
+  const dir=SKILL_ROOT+"/wiki-index/scripts";
+  await store.mkdir(dir);
+  if(!await store.exists(dir+"/index.mjs"))await store.create(dir+"/index.mjs",INDEX_CLI);
   return created;
 }
 
