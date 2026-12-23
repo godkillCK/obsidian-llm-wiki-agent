@@ -14,7 +14,7 @@ export function visibleText(m:AgentMessage):string {
 export function createWikiAgent(opts:{vault:VaultPort;approve:Approve;skill?:Skill;catalog:SkillCatalog;skillStore?:SkillStore;config:ProviderConfig;transport:Transport;schema:string;onEvent:(e:AgentEvent)=>unknown;history?:AgentMessage[];canExecute?:()=>boolean;maxSteps:number;}){
   validateConfig(opts.config);
   // The host, not the model or a tool result, decides write capability.
-  const writable=opts.skill?.writable===true && opts.skill.name!=="wiki-query" && opts.skill.name!=="wiki-lint";
+  const writable=opts.skill?.writable===true && opts.skill.name!=="wiki-query" && opts.skill.name!=="wiki-lint" && opts.skill.name!=="wiki-index";
   const wiki=new WikiVault(opts.vault,opts.approve,writable);
   let steps=0;
   const agent=new Agent({

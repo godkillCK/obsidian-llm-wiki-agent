@@ -1,3 +1,4 @@
+import {setupShared} from "./shared-index";
 import {apiError} from "./api-error";
 import {UsagePanel} from "./usage-panel";
 import {installInbox} from "./inbox-controller";
@@ -25,14 +26,28 @@ export default class WikiPlugin extends Plugin {
     this.vaultPort=new ObsidianVault(this.app);
     if(this.app.vault){
       const index=this.vaultPort.knowledge;
-      this.registerEvent(this.app.vault.on("modify",f=>index.invalidate(f.path)));
-      this.registerEvent(this.app.vault.on("delete",f=>index.invalidate(f.path)));
-      this.registerEvent(this.app.vault.on("rename",(f,old)=>{index.invalidate(old);index.invalidate(f.path)}));
-      this.addCommand({id:"rebuild-knowledge-index",name:"重建本地 Wiki 索引",callback:async()=>{
-        index.clear();
-        try{const result=await index.find(this.vaultPort);new Notice("已索引 "+result.total+" 个目录，读取失败 "+result.failures+" 篇");}
-        catch{new Notice("索引重建失败");}
-      }});
+      let timer:number|undefined,ready=false,disposed=false;
+      const schedule=(path:string)=>{
+        if(path!=="wiki"&&!path.startsWith("wiki/"))return;
+        index.invalidate(path);
+        if(!ready||disposed)return;
+        window.clearTimeout(timer);
+        timer=window.setTimeout(()=>{
+          if(!disposed)void index.sync(this.vaultPort,"auto").catch(()=>new Notice("共享索引更新失败，可在同步完成后重建"));
+        },1200);
+      };
+      this.register(()=>{disposed=true;window.clearTimeout(timer)});
+      this.registerEvent(this.app.vault.on("create",f=>schedule(f.path)));
+      this.registerEvent(this.app.vault.on("modify",f=>schedule(f.path)));
+      this.registerEvent(this.app.vault.on("delete",f=>schedule(f.path)));
+      this.registerEvent(this.app.vault.on("rename",(f,old)=>{schedule(old);schedule(f.path)}));
+      this.app.workspace.onLayoutReady?.(()=>{
+        ready=true;
+        if(this.app.vault.getAbstractFileByPath("wiki"))schedule("wiki");
+      });
+      this.addCommand({id:"rebuild-knowledge-index",name:"重建本地 Wiki 索引",callback:()=>this.syncIndex("build")});
+      this.addCommand({id:"check-knowledge-index",name:"检查共享 Wiki 索引",callback:()=>this.syncIndex("check")});
+      this.addCommand({id:"setup-shared-index",name:"启用 Codex 共享索引并追加维护规则",callback:()=>this.setupIndex()});
     }
     this.skillStore=new ObsidianSkills(this.app);
     this.sessionRepo=new SessionRepo(new ObsidianSessions(this.app));
@@ -54,6 +69,20 @@ export default class WikiPlugin extends Plugin {
     this.addCommand({id:"install-wiki-skills",name:"安装缺失的 Wiki Skills",callback:()=>void this.installSkills()});
     this.app.workspace.onLayoutReady?.(()=>installInbox(this));
     this.addSettingTab(new WikiSettingsTab(this.app,this));
+  }
+  async syncIndex(mode:"build"|"check"|"update"){
+    try{
+      const r=await this.vaultPort.knowledge.sync(this.vaultPort,mode);
+      new Notice("知识页 "+r.pages+" · 更新 "+r.changed+" · 清理 "+r.removed+" · 差异 "+r.issues.length+(r.issues.length?" · "+r.issues.slice(0,3).join("、"):""));
+    }catch(e){new Notice("索引失败 "+(e instanceof Error?e.message:"请检查同步状态"))}
+  }
+  async setupIndex(){
+    try{
+      if(!this.vaultPort.exists("AGENTS.md"))await initialize(this.vaultPort);
+      const n=await setupShared(this.app,this.skillStore);
+      new Notice("已安装 wiki-index，追加维护规则 "+n+" 份");
+      await this.syncIndex("update");
+    }catch(e){new Notice("共享索引安装失败 "+(e instanceof Error?e.message:"请检查同步状态"))}
   }
   openUsage(){new UsagePanel(this).open()}
   async saveSettings(){await this.saveData(this.settings)}

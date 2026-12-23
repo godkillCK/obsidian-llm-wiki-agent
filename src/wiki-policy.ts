@@ -1,5 +1,7 @@
 import type {Skill,SkillCatalog} from "./skills";
 
+export const INDEX_RULES = `## 共享索引维护
+在 Codex 或 Claude Code 中优先使用 wiki-index Skill。查询先运行 node .agents/skills/wiki-index/scripts/index.mjs search "关键词"，再用 sections 定位并核对原文。每次修改 wiki/ 后运行 node .agents/skills/wiki-index/scripts/index.mjs update，再执行 node .agents/skills/wiki-index/scripts/index.mjs check。只读巡检仅运行 check。禁止手动修改索引 JSON。脚本不可用时直接检索 Markdown，并报告未完成的索引维护。Obsidian 内改用 wiki_index 工具及插件自动维护，不运行脚本。`;
 export const SCHEMA = `# LLM Wiki
 
 你是本知识库的知识管理 Agent。使用中文，基于证据维护 Markdown Wiki，不使用 PARA 分类。
@@ -30,7 +32,7 @@ Source 摘要包含 raw 链接。未验证资料标记 draft；不伪造证据�
 export const DIRS = ["raw/articles", "raw/documents", "raw/conversations", "raw/notes", "raw/assets",
   "wiki/concepts", "wiki/entities", "wiki/topics", "wiki/sources", "wiki/syntheses"];
 export const STARTER_FILES: Record<string,string> = {
-  "AGENTS.md": SCHEMA,
+  "AGENTS.md": SCHEMA+"\n<!-- llm-wiki-index-v1 -->\n"+INDEX_RULES+"\n",
   "CLAUDE.md": "@AGENTS.md\n\n## Wiki Skills\n\n共享工作流的唯一源是 .agents/skills/<name>/SKILL.md。如果未建立 Claude Code 的原生 Skill 链接，先读取所需 SKILL.md 并遵循其 Markdown 指令。不要修改 Skill 文件，除非人明确要求。\n",
   "wiki/index.md": "# Wiki Index\n\n## Topics\n\n## Concepts\n\n## Entities\n\n## Sources\n\n## Syntheses\n",
   "wiki/overview.md": "# Wiki Overview\n\n## 知识库定位\n\n## 主要研究方向\n\n## 当前研究重点\n\n## 待研究问题\n",

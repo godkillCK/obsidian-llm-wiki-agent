@@ -16,6 +16,7 @@ export class WikiSettingsTab extends PluginSettingTab {
     if(this.plugin.manifest?.version)updatePanel(containerEl,this.plugin);
     containerEl.createEl("p",{text:"Agent 与文件操作在 Obsidian 本地运行。所读资料与会话内容会发送至你配置的 OpenAI-compatible API，请仅使用可信端点。API Key 使用 Obsidian SecretStorage，不写入 data.json。聊天及工具记录自动以明文保存在 .agents/sessions/，可能包含资料摘录，并随 Vault 同步。请勿在聊天中输入密码或其他密钥。"});
     new Setting(containerEl).setName("Token 用量").setDesc("统计本地聊天与摄入记录，不请求模型。").addButton(b=>b.setButtonText("查看用量").onClick(()=>this.plugin.openUsage()));
+    new Setting(containerEl).setName("Codex 共享索引").setDesc("安装 wiki-index 和独立 Node 脚本，向已有 AGENTS.md 与四个 Wiki Skill 追加缺失的维护规则，保留原文。").addButton(b=>b.setButtonText("启用共享索引").onClick(()=>this.plugin.setupIndex()));
     const inbox=this.plugin.inboxControl;
     if(inbox)new Setting(containerEl).setName("摄入任务管理").setDesc("查看本机 Inbox 状态、失败原因和重试操作").addButton(b=>b.setButtonText("查看任务").setCta().onClick(inbox.panel));
     if(inbox)new Setting(containerEl).setName("原件直传").setDesc("允许聊天引用 raw/ 下的 PDF 和图片。若同时开启本机自动摄入，将自动把本平台 Inbox 中已有和新增的原件完整发送给模型 API。单件最多 10 MiB，多步任务会重复发送。").addToggle(t=>t.setValue(this.app.loadLocalStorage(attachmentKey)===true).onChange(v=>this.app.saveLocalStorage(attachmentKey,v)));
@@ -36,6 +37,6 @@ export class WikiSettingsTab extends PluginSettingTab {
     number("最大输出 Tokens","maxTokens",256,32768);
     number("单次任务最大工具调用","maxSteps",1,80);
     new Setting(containerEl).setName("初始化 LLM Wiki").setDesc("只新建缺失目录及 AGENTS.md、CLAUDE.md、Wiki 导航、.agents/skills 内置工作流，不覆盖既有文件。").addButton(b=>b.setButtonText("初始化").onClick(()=>void this.plugin.initializeWiki()));
-    new Setting(containerEl).setName("安装缺失 Wiki Skills").setDesc("将四个内置工作流写入 .agents/skills/<name>/SKILL.md。已有 Skill 不覆盖；修改后在聊天栏刷新。").addButton(b=>b.setButtonText("安装 Skills").onClick(()=>void this.plugin.installSkills()));
+    new Setting(containerEl).setName("安装缺失 Wiki Skills").setDesc("将五个内置工作流写入 .agents/skills/<name>/SKILL.md。已有 Skill 不覆盖；修改后在聊天栏刷新。").addButton(b=>b.setButtonText("安装 Skills").onClick(()=>void this.plugin.installSkills()));
   }
 }
