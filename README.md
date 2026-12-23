@@ -10,7 +10,7 @@
 
 面向 iOS / Android / Desktop 的轻量型知识库 Agent。以 Pi Agent Core 驱动真实工具调用循环，用 Obsidian Vault API 在本地读写 Markdown，iCloud 仅负责同步；除模型 API 外，不需要部署远程服务、MCP、Node Runtime 或 CLI。
 
-> v0.8.0。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
+> v0.8.1。已用模拟 Vault 和模拟模型 API 验证 Agent loop；尚未在 iPhone / iPad 真机或真实第三方模型端点测试。
 
 ## 安装
 
@@ -289,9 +289,9 @@ DeepSeek PDF 任务失败或接口拒绝参数时暂停自动重试。开启自�
 
 用户消息、模型回复和重新打开的历史会话使用 Obsidian MarkdownRenderer.render 渲染，点击「源码」查看原文。桌面输入栏、移动端全屏编辑器可在「编辑」和「预览」间切换，发送与保存使用原始 Markdown。编辑区是文本框，不提供所见即所得编辑。工具状态保持纯文本。宽表格和代码可横向滚动，内部链接以 wiki/index.md 为相对路径基准。预览将常见图片嵌入转为链接，带语言的围栏代码按纯代码显示，避免自动执行第三方代码块。渲染异常时显示原文。
 
-## v0.8.0 共享索引与 Codex
+## v0.8.1 共享索引与 Codex
 
-新库点「初始化」。旧库升级后在设置 → LLM Wiki Agent → Codex 共享索引点「启用共享索引」。只需在一台设备执行一次，等 iCloud 同步隐藏目录后，从 Vault 根目录新开 Codex 会话。安装会补齐缺失文件，并向 AGENTS.md 和四个原有工作流末尾追加带标记的维护约定，保留已有正文。已存在的同名自定义脚本不会被覆盖。普通「安装缺失 Wiki Skills」只补文件，不向旧规则追加。遇到脚本冲突请先备份并核对自定义版本。
+从 0.8.1 起，共享索引默认可用。新库点「初始化」即可。旧库同时存在 AGENTS.md 和 wiki/index.md 时，插件启动后自动补齐 wiki-index、脚本和维护规则。等待 iCloud 同步隐藏目录后，从 Vault 根目录新开 Codex 会话。插件只向 AGENTS.md 和四个原有工作流追加缺失的标记段，保留已有正文。若同名脚本与内置版本不同，插件会保留脚本并提示冲突。核对后用「安装缺失 Wiki Skills」重试。
 
 Mac / Linux / Windows 需 Node.js 22+，无需在库中安装依赖。插件自身不会执行磁盘脚本。桌面端仅运行自己信任的脚本。
 

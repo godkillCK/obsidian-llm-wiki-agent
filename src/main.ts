@@ -24,6 +24,7 @@ export default class WikiPlugin extends Plugin {
   async onload(){
     this.settings={...DEFAULT_SETTINGS,...await this.loadData()};
     this.vaultPort=new ObsidianVault(this.app);
+    this.skillStore=new ObsidianSkills(this.app);
     if(this.app.vault){
       const index=this.vaultPort.knowledge;
       let timer:number|undefined,ready=false,disposed=false;
@@ -42,14 +43,14 @@ export default class WikiPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("delete",f=>schedule(f.path)));
       this.registerEvent(this.app.vault.on("rename",(f,old)=>{schedule(old);schedule(f.path)}));
       this.app.workspace.onLayoutReady?.(()=>{
+        if(disposed)return;
         ready=true;
+        if(this.hasWiki())void this.ensureShared().catch(e=>new Notice("共享索引规则补齐失败 "+String(e)));
         if(this.app.vault.getAbstractFileByPath("wiki"))schedule("wiki");
       });
       this.addCommand({id:"rebuild-knowledge-index",name:"重建本地 Wiki 索引",callback:()=>this.syncIndex("build")});
       this.addCommand({id:"check-knowledge-index",name:"检查共享 Wiki 索引",callback:()=>this.syncIndex("check")});
-      this.addCommand({id:"setup-shared-index",name:"启用 Codex 共享索引并追加维护规则",callback:()=>this.setupIndex()});
     }
-    this.skillStore=new ObsidianSkills(this.app);
     this.sessionRepo=new SessionRepo(new ObsidianSessions(this.app));
     this.registerView(VIEW_TYPE,leaf=>new WikiView(leaf,this));
     const ribbon=this.addRibbonIcon("book-open","打开 LLM Wiki Agent",()=>void this.openWiki());
@@ -76,13 +77,12 @@ export default class WikiPlugin extends Plugin {
       new Notice("知识页 "+r.pages+" · 更新 "+r.changed+" · 清理 "+r.removed+" · 差异 "+r.issues.length+(r.issues.length?" · "+r.issues.slice(0,3).join("、"):""));
     }catch(e){new Notice("索引失败 "+(e instanceof Error?e.message:"请检查同步状态"))}
   }
-  async setupIndex(){
-    try{
-      if(!this.vaultPort.exists("AGENTS.md"))await initialize(this.vaultPort);
-      const n=await setupShared(this.app,this.skillStore);
-      new Notice("已安装 wiki-index，追加维护规则 "+n+" 份");
-      await this.syncIndex("update");
-    }catch(e){new Notice("共享索引安装失败 "+(e instanceof Error?e.message:"请检查同步状态"))}
+  private hasWiki(){
+    return this.vaultPort.exists("AGENTS.md")&&this.vaultPort.exists("wiki/index.md");
+  }
+  private installing?:Promise<number>;
+  private ensureShared(){
+    return this.installing??=setupShared(this.app,this.skillStore).finally(()=>{this.installing=undefined});
   }
   openUsage(){new UsagePanel(this).open()}
   async saveSettings(){await this.saveData(this.settings)}
@@ -99,10 +99,10 @@ export default class WikiPlugin extends Plugin {
     try {return response.json;}catch{throw new Error("模型 API 响应不是 JSON")}
   };
   async initializeWiki(){
-    try{const files=await initialize(this.vaultPort);if(this.inboxControl)await this.vaultPort.mkdir(this.inboxControl.root.slice(0,-1));const skills=await installBuiltinSkills(this.skillStore);new Notice("Wiki 初始化完成，新增 "+files.length+" 个文档、"+skills.length+" 个 Skills");}catch(e){new Notice("初始化失败："+(e instanceof Error?e.message:String(e)))}
+    try{const files=await initialize(this.vaultPort);if(this.inboxControl)await this.vaultPort.mkdir(this.inboxControl.root.slice(0,-1));await this.ensureShared();await this.vaultPort.knowledge.sync(this.vaultPort,"auto");new Notice("Wiki 初始化完成，新增 "+files.length+" 个文档，共享索引已就绪");}catch(e){new Notice("初始化失败："+(e instanceof Error?e.message:String(e)))}
   }
   async installSkills(){
-    try{const files=await installBuiltinSkills(this.skillStore);new Notice("已安装 "+files.length+" 个缺失 Skills，现有文件未修改");}
+    try{if(this.hasWiki()){await this.ensureShared();new Notice("已检查并补齐 Wiki Skills 与索引规则");return}const files=await installBuiltinSkills(this.skillStore);new Notice("已安装 "+files.length+" 个缺失 Skills，现有文件未修改");}
     catch(e){new Notice("Skills 安装失败："+(e instanceof Error?e.message:String(e)))}
   }
   openWiki():Promise<void>{
